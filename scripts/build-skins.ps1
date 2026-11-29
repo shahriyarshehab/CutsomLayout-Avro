@@ -1,7 +1,7 @@
 ﻿<#
 .SYNOPSIS
     Builds and updates all .avroskin files in the collection from a single
-    theme table using consistent 234x36 pill geometry and 32bpp BMP assets.
+    theme table using consistent 230x36 pill geometry and 32bpp BMP assets.
 #>
 
 param(
@@ -213,14 +213,14 @@ function New-PillCanvas {
                 try {
                     switch ($AccentMode) {
                         'stripe' {
-                            $sp = New-RoundedRectPath 3.0 4.0 2.0 ($H - 8.0) 1.0
+                            $sp = New-RoundedRectPath 4.0 5.5 2.2 ($H - 11.0) 1.1
                             try { $g.FillPath($ab, $sp) } finally { $sp.Dispose() }
                         }
                         'dot' {
-                            $g.FillEllipse($ab, 4.0, [float](($H - 2.6) / 2.0), 2.6, 2.6)
+                            $g.FillEllipse($ab, 5.5, [float](($H - 3.2) / 2.0), 3.2, 3.2)
                         }
                         'underline' {
-                            $up = New-RoundedRectPath ([float](($W - 18.0) / 2.0)) ([float]($H - 2.2)) 18.0 1.1 0.55
+                            $up = New-RoundedRectPath ([float](($W - 22.0) / 2.0)) ([float]($H - 3.6)) 22.0 1.3 0.65
                             try { $g.FillPath($ab, $up) } finally { $up.Dispose() }
                         }
                     }
@@ -406,7 +406,7 @@ function Render-ModePill {
         [string]$AccentMode = '',
         [string]$AccentHex = ''
     )
-    $W = 52; $H = 18
+    $W = 66; $H = 28
     if ($TransparentOnly) {
         $bmp = New-Object System.Drawing.Bitmap($W, $H, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
         $g = [System.Drawing.Graphics]::FromImage($bmp)
@@ -423,7 +423,7 @@ function Render-ModePill {
 
     $brush = New-Object System.Drawing.SolidBrush($fg)
 
-    # Detect Bangla label (contains non-ASCII) → use a Bangla-capable font
+    # Detect Bangla label (contains non-ASCII) -> use a Bangla-capable font
     $isUnicode = $Label -match '[^\x00-\x7F]'
     if ($isUnicode) {
         # Try Bangla-capable fonts in priority order; fall back to Sans Serif
@@ -433,7 +433,7 @@ function Render-ModePill {
             try {
                 $ff = New-Object System.Drawing.FontFamily($fname)
                 if ($ff.IsStyleAvailable([System.Drawing.FontStyle]::Regular)) {
-                    $chosenFont = New-Object System.Drawing.Font($ff, 10, [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Pixel)
+                    $chosenFont = New-Object System.Drawing.Font($ff, 12.5, [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Pixel)
                     $ff.Dispose()
                     break
                 }
@@ -441,23 +441,25 @@ function Render-ModePill {
             } catch { }
         }
         if (-not $chosenFont) {
-            $chosenFont = New-Object System.Drawing.Font('Microsoft Sans Serif', 10, [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Pixel)
+            $chosenFont = New-Object System.Drawing.Font('Microsoft Sans Serif', 12.5, [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Pixel)
         }
     } else {
-        $chosenFont = New-Object System.Drawing.Font('Segoe UI', 7.0, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Point)
+        $chosenFont = New-Object System.Drawing.Font('Segoe UI', 8.25, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Point)
     }
 
     $sf = New-Object System.Drawing.StringFormat
     $sf.Alignment     = [System.Drawing.StringAlignment]::Center
     $sf.LineAlignment = [System.Drawing.StringAlignment]::Center
-    $rect = New-Object System.Drawing.RectangleF(0, 0, $W, $H)
+    $xOff = switch ($AccentMode) { 'stripe' { 4.5 } 'dot' { 3.5 } default { 0.0 } }
+    $yOff = if ($AccentMode -eq 'underline') { -1.5 } else { 0.0 }
+    $rect = New-Object System.Drawing.RectangleF($xOff, $yOff, ($W - $xOff), $H)
     $g.DrawString($Label, $chosenFont, $brush, $rect, $sf)
 
     $sf.Dispose(); $chosenFont.Dispose(); $brush.Dispose(); $g.Dispose()
     return $bmp
 }
 
-function Render-KeyboardLayoutBar {
+function Render-KeyboardLayoutPill {
     param(
         [string]$OuterBgHex,
         [string]$PillBgHex,
@@ -469,7 +471,7 @@ function Render-KeyboardLayoutBar {
         [double]$BaseRadius = 6.0,
         [string]$BottomShadowHex = ''
     )
-    $W = 52; $H = 9
+    $W = 42; $H = 28
     if ($TransparentOnly) {
         $bmp = New-Object System.Drawing.Bitmap($W, $H, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
         $g = [System.Drawing.Graphics]::FromImage($bmp)
@@ -483,17 +485,37 @@ function Render-KeyboardLayoutBar {
     $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
     $g.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
 
-    # Centered downward dropdown triangle ▼ inside the 52x9 bar
-    $tri = [System.Drawing.PointF[]]@(
-        (New-Object System.Drawing.PointF(22.5, 2.5)),
-        (New-Object System.Drawing.PointF(29.5, 2.5)),
-        (New-Object System.Drawing.PointF(26.0, 6.5))
-    )
     $brush = New-Object System.Drawing.SolidBrush($fg)
+    $penTile = New-Object System.Drawing.Pen($fg, 1.2)
+    $penChev = New-Object System.Drawing.Pen($fg, 1.65)
+    $penChev.StartCap = [System.Drawing.Drawing2D.LineCap]::Round
+    $penChev.EndCap   = [System.Drawing.Drawing2D.LineCap]::Round
+    $penChev.LineJoin = [System.Drawing.Drawing2D.LineJoin]::Round
+
     try {
-        $g.FillPolygon($brush, $tri)
+        # 2x2 crisp layout-tile grid (active top-left tile filled, remaining 3 outlined), centered with chevron
+        $tileActive = New-RoundedRectPath 8.5  7.5  5.0 5.0 0.9
+        $tileTR     = New-RoundedRectPath 16.0 7.5  5.0 5.0 0.9
+        $tileBL     = New-RoundedRectPath 8.5  15.0 5.0 5.0 0.9
+        $tileBR     = New-RoundedRectPath 16.0 15.0 5.0 5.0 0.9
+        try {
+            $g.FillPath($brush, $tileActive)
+            $g.DrawPath($penTile, $tileActive)
+            $g.DrawPath($penTile, $tileTR)
+            $g.DrawPath($penTile, $tileBL)
+            $g.DrawPath($penTile, $tileBR)
+        }
+        finally {
+            $tileActive.Dispose(); $tileTR.Dispose(); $tileBL.Dispose(); $tileBR.Dispose()
+        }
+
+        # Crisp dropdown chevron on the right side
+        $g.DrawLine($penChev, 25.8, 12.2, 29.6, 16.0)
+        $g.DrawLine($penChev, 29.6, 16.0, 33.4, 12.2)
     }
     finally {
+        $penChev.Dispose()
+        $penTile.Dispose()
         $brush.Dispose()
         $g.Dispose()
     }
@@ -525,60 +547,6 @@ function Render-VectorPill30x28 {
     $brush = New-Object System.Drawing.SolidBrush($fg)
 
     switch ($Kind) {
-        'KeyboardLayout' {
-            # Pull-bar handle — a small rounded pill bar sitting at the bottom
-            # of the button area, like a bottom-sheet drag handle.
-            # Visually reads as "click to show layout options".
-
-            # Thin rounded bar: width 18, height 3.5, centred horizontally, near bottom
-            $barX = [float](15.0 - 9.0)   # left edge  = 6.0
-            $barY = [float]18.5
-            $barW = [float]18.0
-            $barH = [float]3.5
-            $barR = [float]($barH / 2.0)   # fully rounded ends
-
-            $barPath = New-RoundedRectPath $barX $barY $barW $barH $barR
-            $g.FillPath($brush, $barPath)
-            $barPath.Dispose()
-
-            # Small downward chevron centred above the bar → indicates "open"
-            $penChev = New-Object System.Drawing.Pen($fg, 1.8)
-            $penChev.StartCap = [System.Drawing.Drawing2D.LineCap]::Round
-            $penChev.EndCap   = [System.Drawing.Drawing2D.LineCap]::Round
-            $penChev.LineJoin = [System.Drawing.Drawing2D.LineJoin]::Round
-            # chevron apex at (15, 15.5), arms spread to x=9 and x=21, top at y=10
-            $g.DrawLine($penChev,  9.0, 10.5, 15.0, 15.5)
-            $g.DrawLine($penChev, 15.0, 15.5, 21.0, 10.5)
-            $penChev.Dispose()
-        }
-        'LayoutViewer' {
-            # Window frame, header bar, 3 key tiles, bottom bar
-            $p = New-RoundedRectPath 5.0 6.5 20.0 15.0 2.6
-            $g.DrawPath($pen, $p)
-            $p.Dispose()
-            $g.DrawLine($pen, 5.5, 10.8, 24.5, 10.8)
-            $g.FillRectangle($brush, 8.5, 13.0, 2.5, 2.5)
-            $g.FillRectangle($brush, 13.75, 13.0, 2.5, 2.5)
-            $g.FillRectangle($brush, 19.0, 13.0, 2.5, 2.5)
-            $g.DrawLine($pen, 9.5, 18.5, 20.5, 18.5)
-        }
-        'AvroMouse' {
-            # Mouse body — tall rounded capsule
-            $bodyPath = New-RoundedRectPath 8.5 4.5 13.0 19.0 6.5
-            $g.DrawPath($pen, $bodyPath)
-            $bodyPath.Dispose()
-
-            # Left/right button divider line (horizontal, upper half)
-            $g.DrawLine($pen, 9.0, 12.5, 21.0, 12.5)
-
-            # Left/right button split line (vertical, upper half only)
-            $g.DrawLine($pen, 15.0, 4.8, 15.0, 12.3)
-
-            # Scroll wheel — small hollow rounded capsule centered in top area
-            $wheelPath = New-RoundedRectPath 12.8 6.8 4.4 5.2 2.2
-            $g.DrawPath($pen, $wheelPath)
-            $wheelPath.Dispose()
-        }
         'Tools' {
             # 3-track slider controls with hollow circular knobs
             $tracks = @(
@@ -676,7 +644,7 @@ function Build-TopBar {
 
     if (-not [string]::IsNullOrEmpty($TopGlowHex)) {
         $penGlow = New-Object System.Drawing.Pen((Parse-Hex $TopGlowHex), 1.0)
-        $g.DrawLine($penGlow, 34, 1, ($W - 35), 1)
+        $g.DrawLine($penGlow, 39, 1, ($W - 40), 1)
         $penGlow.Dispose()
     }
 
@@ -690,8 +658,8 @@ function Build-TopBar {
     $g.DrawRectangle($penOuter, 0, 0, ($W - 1), ($H - 1))
     $penOuter.Dispose()
 
-    # Group dividers: after [Mode/Layout stack] and before [Exit]
-    $divXs = @(92, 195)
+    # Group dividers: after [AvroIcon] and after [Language + Layout Selector]
+    $divXs = @(39, 159)
     $penDiv = New-Object System.Drawing.Pen((Parse-Hex $DividerHex), 1.0)
     $divBrush = New-Object System.Drawing.SolidBrush((Parse-Hex $DividerHex))
     $accentHex = if ([string]::IsNullOrEmpty($DividerAccentHex)) { $DividerHex } else { $DividerAccentHex }
@@ -778,12 +746,10 @@ if ($ExportIcons) {
     try { $banBmp.Save($banOut, [System.Drawing.Imaging.ImageFormat]::Png) } finally { $banBmp.Dispose() }
 
     $layoutOut = Join-Path $iconsDir 'keyboard-layout\normal.png'
-    $layoutBmp = Render-KeyboardLayoutBar '' '' '' '' '#FFFFFF' $false $true
+    $layoutBmp = Render-KeyboardLayoutPill '' '' '' '' '#FFFFFF' $false $true
     try { $layoutBmp.Save($layoutOut, [System.Drawing.Imaging.ImageFormat]::Png) } finally { $layoutBmp.Dispose() }
 
     $vecFolders = @{
-        'LayoutViewer'   = 'layout-viewer'
-        'AvroMouse'      = 'avro-mouse'
         'Tools'          = 'tools'
         'Exit'           = 'exit'
     }
@@ -919,31 +885,29 @@ foreach ($t in $themes) {
     $m['DesignerName'].InnerXml = '<![CDATA[Shahriyar Shehab]]>'
     $m['DesignerComment'].InnerXml = "<![CDATA[$($t.DesignerComment)]]>"
 
-    $m['AvroIconAdded'].InnerText      = '1'
-    $m['KeyboardModeAdded'].InnerText  = '1'
-    $m['KeyboardLayoutAdded'].InnerText= '1'
-    $m['LayoutViewerAdded'].InnerText  = '1'
-    $m['AvroMouseAdded'].InnerText     = '1'
-    $m['ToolsAdded'].InnerText         = '1'
-    $m['WebAdded'].InnerText           = '0'
-    $m['HelpAdded'].InnerText          = '0'
-    $m['ExitAdded'].InnerText          = '1'
+    $m['AvroIconAdded'].InnerText       = '1'
+    $m['KeyboardModeAdded'].InnerText   = '1'
+    $m['KeyboardLayoutAdded'].InnerText = '1'
+    $m['LayoutViewerAdded'].InnerText   = '0'
+    $m['AvroMouseAdded'].InnerText      = '0'
+    $m['ToolsAdded'].InnerText          = '1'
+    $m['WebAdded'].InnerText            = '0'
+    $m['HelpAdded'].InnerText           = '0'
+    $m['ExitAdded'].InnerText           = '1'
 
-    $top = Build-TopBar 234 36 $t.Base $t.OuterBorder $t.TopHighlight $t.Divider $t.DividerStyle $t.TopGlow $t.TopBottomShadow $t.DividerAccent
+    $top = Build-TopBar 230 36 $t.Base $t.OuterBorder $t.TopHighlight $t.Divider $t.DividerStyle $t.TopGlow $t.TopBottomShadow $t.DividerAccent
     $m['TopBarMain'].InnerText   = Convert-BmpTo32BppBase64 $top
-    $m['TopBarWidth'].InnerText  = '234'
+    $m['TopBarWidth'].InnerText  = '230'
     $m['TopBarHeight'].InnerText = '36'
     $top.Dispose()
 
-    # Button positions: 234x36 layout, 30x28 buttons, 52x18 mode pill + 52x9 layout dropdown bar underneath
+    # Button positions: 230x36 layout, 28px-tall pills across all 5 controls
     $positions = @(
-        @{ Name = 'AvroIcon';       Left = 4;   Top = 4;  W = 30; H = 28 },
-        @{ Name = 'KeyboardMode';   Left = 36;  Top = 4;  W = 52; H = 18 },
-        @{ Name = 'KeyboardLayout'; Left = 36;  Top = 23; W = 52; H = 9  },
-        @{ Name = 'LayoutViewer';   Left = 97;  Top = 4;  W = 30; H = 28 },
-        @{ Name = 'AvroMouse';      Left = 129; Top = 4;  W = 30; H = 28 },
-        @{ Name = 'Tools';          Left = 161; Top = 4;  W = 30; H = 28 },
-        @{ Name = 'Exit';           Left = 200; Top = 4;  W = 30; H = 28 }
+        @{ Name = 'AvroIcon';       Left = 4;   Top = 4; W = 30; H = 28 },
+        @{ Name = 'KeyboardMode';   Left = 44;  Top = 4; W = 66; H = 28 },
+        @{ Name = 'KeyboardLayout'; Left = 112; Top = 4; W = 42; H = 28 },
+        @{ Name = 'Tools';          Left = 164; Top = 4; W = 30; H = 28 },
+        @{ Name = 'Exit';           Left = 196; Top = 4; W = 30; H = 28 }
     )
     foreach ($pos in $positions) {
         $p = $pos.Name
@@ -963,29 +927,27 @@ foreach ($t in $themes) {
         @{ State = 'down';   XmlSuffix = 'Down';   OuterBg = $t.Base; PillBg = $t.DownBg; Border = ''; Highlight = ''; Fg = $t.DownFg; DrawPill = $true;  Fallback = { Render-PillFromMask $avroMask 30 28 $t.Base $t.DownBg '' '' $t.DownFg $true  $r } }
     )
 
-    # KeyboardMode English / Bangla (52x18)
-    Set-SkinButtonStates $m 'KeyboardModeEnglish' $iconsDir 'keyboard-mode\english' 52 18 $r @(
+    # KeyboardMode English / Bangla (66x28)
+    Set-SkinButtonStates $m 'KeyboardModeEnglish' $iconsDir 'keyboard-mode\english' 66 28 $r @(
         @{ State = 'normal'; XmlSuffix = 'Normal'; OuterBg = $t.Base; PillBg = $t.EngNormalBg; Border = $t.EngBorder; Highlight = $t.EngHighlight; BottomShadow = $pShadow; AccentMode = $t.ModeAccent; AccentHex = $t.EngAccentHex; Fg = $t.Fg;     DrawPill = $true; Fallback = { Render-ModePill $EngLabel $t.Base $t.EngNormalBg $t.EngBorder $t.EngHighlight $t.Fg     $true $false $r $pShadow $t.ModeAccent $t.EngAccentHex } },
         @{ State = 'over';   XmlSuffix = 'Over';   OuterBg = $t.Base; PillBg = $t.OverBg;      Border = '';           Highlight = '';              Fg = $t.OverFg; DrawPill = $true; Fallback = { Render-ModePill $EngLabel $t.Base $t.OverBg      ''           ''               $t.OverFg $true $false $r } },
         @{ State = 'down';   XmlSuffix = 'Down';   OuterBg = $t.Base; PillBg = $t.DownBg;      Border = '';           Highlight = '';              Fg = $t.DownFg; DrawPill = $true; Fallback = { Render-ModePill $EngLabel $t.Base $t.DownBg      ''           ''               $t.DownFg $true $false $r } }
     )
-    Set-SkinButtonStates $m 'KeyboardModeBangla' $iconsDir 'keyboard-mode\bangla' 52 18 $r @(
+    Set-SkinButtonStates $m 'KeyboardModeBangla' $iconsDir 'keyboard-mode\bangla' 66 28 $r @(
         @{ State = 'normal'; XmlSuffix = 'Normal'; OuterBg = $t.Base; PillBg = $t.BanNormalBg; Border = $t.BanBorder; Highlight = $t.BanHighlight; BottomShadow = $pShadow; AccentMode = $t.ModeAccent; AccentHex = $t.BanAccentHex; Fg = $t.BanFg;     DrawPill = $true; Fallback = { Render-ModePill $BanLabel $t.Base $t.BanNormalBg $t.BanBorder $t.BanHighlight $t.BanFg     $true $false $r $pShadow $t.ModeAccent $t.BanAccentHex } },
         @{ State = 'over';   XmlSuffix = 'Over';   OuterBg = $t.Base; PillBg = $t.BanOverBg;   Border = '';           Highlight = '';              Fg = $t.BanOverFg; DrawPill = $true; Fallback = { Render-ModePill $BanLabel $t.Base $t.BanOverBg   ''           ''               $t.BanOverFg $true $false $r } },
         @{ State = 'down';   XmlSuffix = 'Down';   OuterBg = $t.Base; PillBg = $t.BanDownBg;   Border = '';           Highlight = '';              Fg = $t.BanDownFg; DrawPill = $true; Fallback = { Render-ModePill $BanLabel $t.Base $t.BanDownBg   ''           ''               $t.BanDownFg $true $false $r } }
     )
 
-    # KeyboardLayout dropdown bar directly underneath KeyboardMode (52x9)
-    Set-SkinButtonStates $m 'KeyboardLayout' $iconsDir 'keyboard-layout' 52 9 $r @(
-        @{ State = 'normal'; XmlSuffix = 'Normal'; OuterBg = $t.Base; PillBg = $t.LayoutBarBg; Border = $t.LayoutBarBorder; Highlight = ''; BottomShadow = $pShadow; Fg = $t.Fg;     DrawPill = $true; Fallback = { Render-KeyboardLayoutBar $t.Base $t.LayoutBarBg $t.LayoutBarBorder '' $t.Fg     $true $false $r $pShadow } },
-        @{ State = 'over';   XmlSuffix = 'Over';   OuterBg = $t.Base; PillBg = $t.OverBg;      Border = '';                 Highlight = ''; Fg = $t.OverFg; DrawPill = $true; Fallback = { Render-KeyboardLayoutBar $t.Base $t.OverBg      ''                 '' $t.OverFg $true $false $r } },
-        @{ State = 'down';   XmlSuffix = 'Down';   OuterBg = $t.Base; PillBg = $t.DownBg;      Border = '';                 Highlight = ''; Fg = $t.DownFg; DrawPill = $true; Fallback = { Render-KeyboardLayoutBar $t.Base $t.DownBg      ''                 '' $t.DownFg $true $false $r } }
+    # KeyboardLayout selector pill beside KeyboardMode (42x28)
+    Set-SkinButtonStates $m 'KeyboardLayout' $iconsDir 'keyboard-layout' 42 28 $r @(
+        @{ State = 'normal'; XmlSuffix = 'Normal'; OuterBg = $t.Base; PillBg = $t.LayoutBarBg; Border = $t.LayoutBarBorder; Highlight = $t.EngHighlight; BottomShadow = $pShadow; Fg = $t.Fg;     DrawPill = $true; Fallback = { Render-KeyboardLayoutPill $t.Base $t.LayoutBarBg $t.LayoutBarBorder $t.EngHighlight $t.Fg     $true $false $r $pShadow } },
+        @{ State = 'over';   XmlSuffix = 'Over';   OuterBg = $t.Base; PillBg = $t.OverBg;      Border = '';                 Highlight = '';              Fg = $t.OverFg; DrawPill = $true; Fallback = { Render-KeyboardLayoutPill $t.Base $t.OverBg      ''                 ''              $t.OverFg $true $false $r } },
+        @{ State = 'down';   XmlSuffix = 'Down';   OuterBg = $t.Base; PillBg = $t.DownBg;      Border = '';                 Highlight = '';              Fg = $t.DownFg; DrawPill = $true; Fallback = { Render-KeyboardLayoutPill $t.Base $t.DownBg      ''                 ''              $t.DownFg $true $false $r } }
     )
 
-    # Vector controls: LayoutViewer, AvroMouse, Tools
+    # Vector controls: Tools
     $vectorControls = @(
-        @{ Kind = 'LayoutViewer';   Folder = 'layout-viewer' },
-        @{ Kind = 'AvroMouse';      Folder = 'avro-mouse' },
         @{ Kind = 'Tools';          Folder = 'tools' }
     )
     foreach ($vc in $vectorControls) {
@@ -1008,4 +970,4 @@ foreach ($t in $themes) {
     Write-Output "Built $($t.File) (v$($t.SkinVersion))"
 }
 
-Write-Output "Done. All skins rebuilt at 234x36."
+Write-Output "Done. All skins rebuilt at 230x36."

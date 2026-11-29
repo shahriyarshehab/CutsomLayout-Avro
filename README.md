@@ -18,7 +18,7 @@ Custom **skins**, **keyboard layouts**, **manual icon overrides**, and **PowerSh
 
 ## Skins
 
-All skins share a compact `234 × 36` px toolbar layout with 7 active controls (`AvroIcon`, `KeyboardMode`, `KeyboardLayout`, `LayoutViewer`, `AvroMouse`, `Tools`, `Exit`), grouped by two vertical dividers (`Web` and `Help` are hidden).
+All skins share a compact `230 × 36` px toolbar layout with 5 active controls (`AvroIcon`, `KeyboardMode`, `KeyboardLayout`, `Tools`, `Exit`), grouped by two vertical dividers (`LayoutViewer`, `AvroMouse`, `Web`, and `Help` are disabled).
 
 ### Obsidian (`v2.0`)
 
@@ -80,17 +80,15 @@ Included `.avrolayout` files for Avro Keyboard v5:
 
 ## Toolbar Architecture
 
-Each skin is built at `234 × 36` px with two group dividers at `x = 92` and `x = 195`:
+Each skin is built at `230 × 36` px with two group dividers at `x = 39` and `x = 159`, pairing a full-height language pill and layout-selector pill side by side:
 
 | Control | XML Prefix | Size (`W × H`) | Position (`X, Y`) | Description |
 |---|---|---|---|---|
 | Avro Logo | `AvroIcon` | `30 × 28` px | `(4, 4)` | Main Avro menu / emblem button |
-| Mode Pill | `KeyboardMode` | `52 × 18` px | `(36, 4)` | `English` / `বাংলা` toggle indicator |
-| Layout Bar | `KeyboardLayout` | `52 × 9` px | `(36, 23)` | Dropdown bar stacked under the mode pill |
-| Layout Viewer | `LayoutViewer` | `30 × 28` px | `(97, 4)` | Opens the visual keyboard layout viewer |
-| Avro Mouse | `AvroMouse` | `30 × 28` px | `(129, 4)` | Opens Avro Mouse click-to-type |
-| Tools | `Tools` | `30 × 28` px | `(161, 4)` | Opens Avro settings & tools menu |
-| Exit | `Exit` | `30 × 28` px | `(200, 4)` | Exits Avro Keyboard |
+| Language Mode | `KeyboardMode` | `66 × 28` px | `(44, 4)` | `English` / `বাংলা` toggle pill |
+| Layout Selector | `KeyboardLayout` | `42 × 28` px | `(112, 4)` | Layout-grid + chevron dropdown selector |
+| Tools | `Tools` | `30 × 28` px | `(164, 4)` | Opens Avro settings & tools menu |
+| Exit | `Exit` | `30 × 28` px | `(196, 4)` | Exits Avro Keyboard |
 
 ---
 
@@ -147,13 +145,11 @@ Optional script flags:
 ├── icons/
 │   ├── README.md
 │   ├── avro-icon/                # 30×28 px (normal.png, over.png, down.png)
-│   ├── avro-mouse/               # 30×28 px
 │   ├── exit/                     # 30×28 px
-│   ├── keyboard-layout/          # 52×9 px
+│   ├── keyboard-layout/          # 42×28 px
 │   ├── keyboard-mode/
-│   │   ├── bangla/               # 52×18 px
-│   │   └── english/              # 52×18 px
-│   ├── layout-viewer/            # 30×28 px
+│   │   ├── bangla/               # 66×28 px
+│   │   └── english/              # 66×28 px
 │   └── tools/                    # 30×28 px
 ├── previews/
 │   ├── marshmallow-white.png

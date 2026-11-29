@@ -7,11 +7,9 @@ Edit any PNG file here in your preferred image editor (Figma, Photoshop, Paint.N
 | Folder | Control | Canvas Size |
 |---|---|---|
 | `avro-icon/` | Avro logo button | `30 × 28` px |
-| `keyboard-mode/english/` | English mode pill | `52 × 18` px |
-| `keyboard-mode/bangla/` | বাংলা mode pill | `52 × 18` px |
-| `keyboard-layout/` | Layout dropdown bar (under mode pill) | `52 × 9` px |
-| `layout-viewer/` | Layout viewer button | `30 × 28` px |
-| `avro-mouse/` | Avro Mouse button | `30 × 28` px |
+| `keyboard-mode/english/` | English mode pill | `66 × 28` px |
+| `keyboard-mode/bangla/` | বাংলা mode pill | `66 × 28` px |
+| `keyboard-layout/` | Keyboard layout selector pill | `42 × 28` px |
 | `tools/` | Tools / settings button | `30 × 28` px |
 | `exit/` | Exit button | `30 × 28` px |
 
