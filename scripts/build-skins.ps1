@@ -210,14 +210,36 @@ function New-PillCanvas {
 
             if (-not [string]::IsNullOrEmpty($AccentMode) -and -not [string]::IsNullOrEmpty($AccentHex)) {
                 $ab = New-Object System.Drawing.SolidBrush((Parse-Hex $AccentHex))
+                $ap = New-Object System.Drawing.Pen((Parse-Hex $AccentHex), 1.35)
                 try {
                     switch ($AccentMode) {
                         'stripe' {
                             $sp = New-RoundedRectPath 4.0 5.5 2.2 ($H - 11.0) 1.1
                             try { $g.FillPath($ab, $sp) } finally { $sp.Dispose() }
                         }
+                        'pilltab' {
+                            $sp = New-RoundedRectPath 4.5 9.0 3.2 10.0 1.6
+                            try { $g.FillPath($ab, $sp) } finally { $sp.Dispose() }
+                        }
+                        'neonbar' {
+                            $sp = New-RoundedRectPath 4.0 6.0 2.0 ($H - 12.0) 1.0
+                            try { $g.FillPath($ab, $sp) } finally { $sp.Dispose() }
+                            $gp = New-RoundedRectPath ([float](($W - 26.0) / 2.0)) ([float]($H - 2.6)) 26.0 1.2 0.6
+                            try { $g.FillPath($ab, $gp) } finally { $gp.Dispose() }
+                        }
                         'dot' {
                             $g.FillEllipse($ab, 5.5, [float](($H - 3.2) / 2.0), 3.2, 3.2)
+                        }
+                        'ring' {
+                            $g.DrawEllipse($ap, 5.5, [float](($H - 4.4) / 2.0), 4.4, 4.4)
+                        }
+                        'bullseye' {
+                            $g.DrawEllipse($ap, 5.5, [float](($H - 4.4) / 2.0), 4.4, 4.4)
+                            $g.FillEllipse($ab, 6.9, [float](($H - 1.6) / 2.0), 1.6, 1.6)
+                        }
+                        'topcap' {
+                            $tp = New-RoundedRectPath ([float](($W - 22.0) / 2.0)) 2.1 22.0 1.5 0.75
+                            try { $g.FillPath($ab, $tp) } finally { $tp.Dispose() }
                         }
                         'underline' {
                             $up = New-RoundedRectPath ([float](($W - 22.0) / 2.0)) ([float]($H - 3.6)) 22.0 1.3 0.65
@@ -226,6 +248,7 @@ function New-PillCanvas {
                     }
                 }
                 finally {
+                    $ap.Dispose()
                     $ab.Dispose()
                 }
             }
@@ -330,9 +353,23 @@ function Render-CustomIconPill {
         if (Test-IsMonochromeBitmap $src) {
             # Tint monochrome/mask PNG using its alpha channel and the theme's foreground color
             $fg = Parse-Hex $FgHex
+            $nudgeX = switch ($AccentMode) {
+                { $_ -in @('stripe', 'pilltab', 'neonbar', 'ring', 'bullseye') } { 2 }
+                'dot' { 1 }
+                default { 0 }
+            }
+            $nudgeY = switch ($AccentMode) {
+                'topcap' { 1 }
+                'underline' { -1 }
+                default { 0 }
+            }
             for ($y = 0; $y -lt $H; $y++) {
+                $sy = $y - $nudgeY
+                if ($sy -lt 0 -or $sy -ge $H) { continue }
                 for ($x = 0; $x -lt $W; $x++) {
-                    $sp = $src.GetPixel($x, $y)
+                    $sx = $x - $nudgeX
+                    if ($sx -lt 0 -or $sx -ge $W) { continue }
+                    $sp = $src.GetPixel($sx, $sy)
                     if ($sp.A -gt 2) {
                         $t = $sp.A / 255.0
                         $bg = $bmp.GetPixel($x, $y)
@@ -426,8 +463,16 @@ function Render-ModePill {
     $sf = New-Object System.Drawing.StringFormat
     $sf.Alignment     = [System.Drawing.StringAlignment]::Center
     $sf.LineAlignment = [System.Drawing.StringAlignment]::Center
-    $xOff = switch ($AccentMode) { 'stripe' { 4.5 } 'dot' { 3.5 } default { 0.0 } }
-    $yOff = if ($AccentMode -eq 'underline') { -1.5 } else { 0.0 }
+    $xOff = switch ($AccentMode) {
+        { $_ -in @('stripe', 'pilltab', 'neonbar', 'ring', 'bullseye') } { 4.5 }
+        'dot' { 3.5 }
+        default { 0.0 }
+    }
+    $yOff = switch ($AccentMode) {
+        'topcap' { 1.2 }
+        'underline' { -1.5 }
+        default { 0.0 }
+    }
 
     # Detect Bangla label (contains non-ASCII) -> render supersampled 4x to avoid bitmap hinting artifacts
     $isUnicode = $Label -match '[^\x00-\x7F]'
@@ -517,6 +562,57 @@ function Render-ModePill {
     return $bmp
 }
 
+function New-SupersampledIconBitmap {
+    param([int]$W, [int]$H, [scriptblock]$DrawAction, [int]$Scale = 4)
+    $hi = New-Object System.Drawing.Bitmap(($W * $Scale), ($H * $Scale), [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+    $lo = New-Object System.Drawing.Bitmap($W, $H, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+    try {
+        $hg = [System.Drawing.Graphics]::FromImage($hi)
+        try {
+            $hg.Clear([System.Drawing.Color]::Transparent)
+            $hg.SmoothingMode   = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+            $hg.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+            & $DrawAction $hg $Scale
+        }
+        finally {
+            $hg.Dispose()
+        }
+        $lg = [System.Drawing.Graphics]::FromImage($lo)
+        try {
+            $lg.Clear([System.Drawing.Color]::Transparent)
+            $lg.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+            $lg.PixelOffsetMode   = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+            $lg.DrawImage($hi, 0, 0, $W, $H)
+        }
+        finally {
+            $lg.Dispose()
+        }
+        return New-Object System.Drawing.Bitmap($lo)
+    }
+    finally {
+        $lo.Dispose()
+        $hi.Dispose()
+    }
+}
+
+function Merge-ForegroundMaskOntoBitmap {
+    param([System.Drawing.Bitmap]$Target, [System.Drawing.Bitmap]$MaskBmp, [string]$FgHex, [double]$AlphaBoost = 1.0)
+    $fg = Parse-Hex $FgHex
+    for ($y = 0; $y -lt $Target.Height; $y++) {
+        for ($x = 0; $x -lt $Target.Width; $x++) {
+            $sp = $MaskBmp.GetPixel($x, $y)
+            if ($sp.A -gt 2) {
+                $t = [Math]::Min(1.0, ($sp.A / 255.0) * $AlphaBoost)
+                $bg = $Target.GetPixel($x, $y)
+                $r  = [int][Math]::Round($bg.R + $t * ($fg.R - $bg.R))
+                $gr = [int][Math]::Round($bg.G + $t * ($fg.G - $bg.G))
+                $b  = [int][Math]::Round($bg.B + $t * ($fg.B - $bg.B))
+                $Target.SetPixel($x, $y, [System.Drawing.Color]::FromArgb(255, $r, $gr, $b))
+            }
+        }
+    }
+}
+
 function Render-KeyboardLayoutPill {
     param(
         [string]$OuterBgHex,
@@ -530,116 +626,116 @@ function Render-KeyboardLayoutPill {
         [string]$BottomShadowHex = ''
     )
     $W = 42; $H = 28
-    if ($TransparentOnly) {
-        $bmp = New-Object System.Drawing.Bitmap($W, $H, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
-        $g = [System.Drawing.Graphics]::FromImage($bmp)
-        $fg = [System.Drawing.Color]::White
-        $g.Clear([System.Drawing.Color]::FromArgb(0, 255, 255, 255))
-    } else {
-        $bmp = New-PillCanvas $W $H $OuterBgHex $PillBgHex $BorderHex $HighlightHex $DrawPill $BaseRadius $BottomShadowHex
-        $g = [System.Drawing.Graphics]::FromImage($bmp)
-        $fg = Parse-Hex $FgHex
-    }
-    $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
-    $g.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
-
-    $brush = New-Object System.Drawing.SolidBrush($fg)
-    $penTile = New-Object System.Drawing.Pen($fg, 1.2)
-    $penChev = New-Object System.Drawing.Pen($fg, 1.65)
-    $penChev.StartCap = [System.Drawing.Drawing2D.LineCap]::Round
-    $penChev.EndCap   = [System.Drawing.Drawing2D.LineCap]::Round
-    $penChev.LineJoin = [System.Drawing.Drawing2D.LineJoin]::Round
-
-    try {
-        # 2x2 crisp layout-tile grid (active top-left tile filled, remaining 3 outlined), centered with chevron
-        $tileActive = New-RoundedRectPath 8.5  7.5  5.0 5.0 0.9
-        $tileTR     = New-RoundedRectPath 16.0 7.5  5.0 5.0 0.9
-        $tileBL     = New-RoundedRectPath 8.5  15.0 5.0 5.0 0.9
-        $tileBR     = New-RoundedRectPath 16.0 15.0 5.0 5.0 0.9
+    $maskBmp = New-SupersampledIconBitmap $W $H {
+        param($g, $s)
+        $white = [System.Drawing.Color]::White
+        $br = New-Object System.Drawing.SolidBrush($white)
+        $penTile = New-Object System.Drawing.Pen($white, (1.3 * $s))
+        $penChev = New-Object System.Drawing.Pen($white, (1.65 * $s))
+        $penChev.StartCap = [System.Drawing.Drawing2D.LineCap]::Round
+        $penChev.EndCap   = [System.Drawing.Drawing2D.LineCap]::Round
+        $penChev.LineJoin = [System.Drawing.Drawing2D.LineJoin]::Round
         try {
-            $g.FillPath($brush, $tileActive)
-            $g.DrawPath($penTile, $tileActive)
-            $g.DrawPath($penTile, $tileTR)
-            $g.DrawPath($penTile, $tileBL)
-            $g.DrawPath($penTile, $tileBR)
+            $tiles = @(
+                @{ X = 8.5;  Y = 7.5;  Fill = $true },
+                @{ X = 16.0; Y = 7.5;  Fill = $false },
+                @{ X = 8.5;  Y = 15.0; Fill = $false },
+                @{ X = 16.0; Y = 15.0; Fill = $false }
+            )
+            foreach ($tile in $tiles) {
+                $tp = New-RoundedRectPath ($tile.X * $s) ($tile.Y * $s) (5.0 * $s) (5.0 * $s) (0.9 * $s)
+                try {
+                    if ($tile.Fill) { $g.FillPath($br, $tp) }
+                    $g.DrawPath($penTile, $tp)
+                }
+                finally {
+                    $tp.Dispose()
+                }
+            }
+            $g.DrawLine($penChev, (25.8 * $s), (12.2 * $s), (29.6 * $s), (16.0 * $s))
+            $g.DrawLine($penChev, (29.6 * $s), (16.0 * $s), (33.4 * $s), (12.2 * $s))
         }
         finally {
-            $tileActive.Dispose(); $tileTR.Dispose(); $tileBL.Dispose(); $tileBR.Dispose()
+            $penChev.Dispose()
+            $penTile.Dispose()
+            $br.Dispose()
         }
+    }
 
-        # Crisp dropdown chevron on the right side
-        $g.DrawLine($penChev, 25.8, 12.2, 29.6, 16.0)
-        $g.DrawLine($penChev, 29.6, 16.0, 33.4, 12.2)
+    if ($TransparentOnly) { return $maskBmp }
+    $bmp = New-PillCanvas $W $H $OuterBgHex $PillBgHex $BorderHex $HighlightHex $DrawPill $BaseRadius $BottomShadowHex
+    try {
+        Merge-ForegroundMaskOntoBitmap $bmp $maskBmp $FgHex 1.08
     }
     finally {
-        $penChev.Dispose()
-        $penTile.Dispose()
-        $brush.Dispose()
-        $g.Dispose()
+        $maskBmp.Dispose()
     }
     return $bmp
 }
 
 function Render-VectorPill30x28 {
     param([string]$Kind, [string]$OuterBgHex, [string]$PillBgHex, [string]$FgHex, [bool]$DrawPill, [bool]$TransparentOnly = $false, [double]$BaseRadius = 6.0)
-    if ($TransparentOnly) {
-        $bmp = New-Object System.Drawing.Bitmap(30, 28, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
-        $g = [System.Drawing.Graphics]::FromImage($bmp)
-        $fg = [System.Drawing.Color]::White
-        $g.Clear([System.Drawing.Color]::FromArgb(0, 255, 255, 255))
-        $bgBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(0, 255, 255, 255))
-    } else {
-        $activeBgHex = if ($DrawPill) { $PillBgHex } else { $OuterBgHex }
-        $bmp = New-PillCanvas 30 28 $OuterBgHex $PillBgHex '' '' $DrawPill $BaseRadius
-        $g = [System.Drawing.Graphics]::FromImage($bmp)
-        $fg = Parse-Hex $FgHex
-        $bgBrush = New-Object System.Drawing.SolidBrush((Parse-Hex $activeBgHex))
-    }
-    $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
-    $g.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
-
-    $pen = New-Object System.Drawing.Pen($fg, 1.6)
-    $pen.StartCap = [System.Drawing.Drawing2D.LineCap]::Round
-    $pen.EndCap = [System.Drawing.Drawing2D.LineCap]::Round
-    $pen.LineJoin = [System.Drawing.Drawing2D.LineJoin]::Round
-    $brush = New-Object System.Drawing.SolidBrush($fg)
-
-    switch ($Kind) {
-        'Tools' {
-            # 3-track slider controls with hollow circular knobs
-            $tracks = @(
-                @{ Y = 9.0;  KnobX = 19.0 },
-                @{ Y = 14.0; KnobX = 12.5 },
-                @{ Y = 19.0; KnobX = 19.0 }
-            )
-            foreach ($tr in $tracks) {
-                $y = [float]$tr.Y
-                $kx = [float]$tr.KnobX
-                $g.DrawLine($pen, 6.0, $y, 24.0, $y)
-                if ($TransparentOnly) { $g.CompositingMode = [System.Drawing.Drawing2D.CompositingMode]::SourceCopy }
-                $g.FillEllipse($bgBrush, ($kx - 2.1), ($y - 2.1), 4.2, 4.2)
-                if ($TransparentOnly) { $g.CompositingMode = [System.Drawing.Drawing2D.CompositingMode]::SourceOver }
-                $g.DrawEllipse($pen, ($kx - 2.1), ($y - 2.1), 4.2, 4.2)
+    $maskBmp = New-SupersampledIconBitmap 30 28 {
+        param($g, $s)
+        $white = [System.Drawing.Color]::White
+        $pen = New-Object System.Drawing.Pen($white, (1.55 * $s))
+        $pen.StartCap = [System.Drawing.Drawing2D.LineCap]::Round
+        $pen.EndCap   = [System.Drawing.Drawing2D.LineCap]::Round
+        $pen.LineJoin = [System.Drawing.Drawing2D.LineJoin]::Round
+        try {
+            switch ($Kind) {
+                'Tools' {
+                    # Precision 8-tooth settings gear
+                    $cx = 15.0 * $s; $cy = 14.0 * $s
+                    $rOut = 7.8 * $s; $rIn = 5.6 * $s
+                    $pts = New-Object System.Collections.Generic.List[System.Drawing.PointF]
+                    $n = 8
+                    for ($i = 0; $i -lt $n; $i++) {
+                        $a0 = ($i * 2.0 * [Math]::PI / $n) - 0.16
+                        $a1 = ($i * 2.0 * [Math]::PI / $n) + 0.16
+                        $a2 = (($i + 0.5) * 2.0 * [Math]::PI / $n) - 0.18
+                        $a3 = (($i + 0.5) * 2.0 * [Math]::PI / $n) + 0.18
+                        $pts.Add([System.Drawing.PointF]::new([float]($cx + $rOut * [Math]::Cos($a0)), [float]($cy + $rOut * [Math]::Sin($a0))))
+                        $pts.Add([System.Drawing.PointF]::new([float]($cx + $rOut * [Math]::Cos($a1)), [float]($cy + $rOut * [Math]::Sin($a1))))
+                        $pts.Add([System.Drawing.PointF]::new([float]($cx + $rIn  * [Math]::Cos($a2)), [float]($cy + $rIn  * [Math]::Sin($a2))))
+                        $pts.Add([System.Drawing.PointF]::new([float]($cx + $rIn  * [Math]::Cos($a3)), [float]($cy + $rIn  * [Math]::Sin($a3))))
+                    }
+                    $g.DrawPolygon($pen, $pts.ToArray())
+                    $g.DrawEllipse($pen, [float]($cx - 2.4 * $s), [float]($cy - 2.4 * $s), [float](4.8 * $s), [float](4.8 * $s))
+                }
+                'Exit' {
+                    # Open door frame + right arrow
+                    $door = New-Object System.Drawing.Drawing2D.GraphicsPath
+                    try {
+                        $door.AddLine((17.0 * $s), (6.5 * $s), (10.5 * $s), (6.5 * $s))
+                        $door.AddArc((8.0 * $s), (6.5 * $s), (4.0 * $s), (4.0 * $s), 270, -90)
+                        $door.AddLine((8.0 * $s), (8.5 * $s), (8.0 * $s), (19.5 * $s))
+                        $door.AddArc((8.0 * $s), (17.5 * $s), (4.0 * $s), (4.0 * $s), 180, -90)
+                        $door.AddLine((10.5 * $s), (21.5 * $s), (17.0 * $s), (21.5 * $s))
+                        $g.DrawPath($pen, $door)
+                    }
+                    finally {
+                        $door.Dispose()
+                    }
+                    $g.DrawLine($pen, (13.5 * $s), (14.0 * $s), (22.5 * $s), (14.0 * $s))
+                    $g.DrawLine($pen, (19.5 * $s), (11.0 * $s), (22.5 * $s), (14.0 * $s))
+                    $g.DrawLine($pen, (19.5 * $s), (17.0 * $s), (22.5 * $s), (14.0 * $s))
+                }
             }
         }
-        'Exit' {
-            # Open door frame + right arrow
-            $door = New-Object System.Drawing.Drawing2D.GraphicsPath
-            $door.AddLine(17.5, 7.0, 10.5, 7.0)
-            $door.AddArc(8.5, 7.0, 4.0, 4.0, 270, -90)
-            $door.AddLine(8.5, 9.0, 8.5, 20.5)
-            $door.AddArc(8.5, 18.5, 4.0, 4.0, 180, -90)
-            $door.AddLine(10.5, 22.5, 17.5, 22.5)
-            $g.DrawPath($pen, $door)
-            $door.Dispose()
-
-            $g.DrawLine($pen, 14.0, 14.5, 23.0, 14.5)
-            $g.DrawLine($pen, 20.2, 11.5, 23.0, 14.5)
-            $g.DrawLine($pen, 20.2, 17.5, 23.0, 14.5)
+        finally {
+            $pen.Dispose()
         }
     }
 
-    $bgBrush.Dispose(); $brush.Dispose(); $pen.Dispose(); $g.Dispose()
+    if ($TransparentOnly) { return $maskBmp }
+    $bmp = New-PillCanvas 30 28 $OuterBgHex $PillBgHex '' '' $DrawPill $BaseRadius
+    try {
+        Merge-ForegroundMaskOntoBitmap $bmp $maskBmp $FgHex 1.08
+    }
+    finally {
+        $maskBmp.Dispose()
+    }
     return $bmp
 }
 
@@ -723,6 +819,8 @@ function Build-TopBar {
     $accentHex = if ([string]::IsNullOrEmpty($DividerAccentHex)) { $DividerHex } else { $DividerAccentHex }
     $penAcc = New-Object System.Drawing.Pen((Parse-Hex $accentHex), 1.0)
 
+    $accBrush = New-Object System.Drawing.SolidBrush((Parse-Hex $accentHex))
+
     foreach ($dx in $divXs) {
         switch ($DividerStyle) {
             'dots' {
@@ -730,10 +828,32 @@ function Build-TopBar {
                     $g.FillEllipse($divBrush, [float]($dx - 0.8), [float]$dy, 2.0, 2.0)
                 }
             }
+            'leaf' {
+                $idx = 0
+                foreach ($dy in @(9.5, 14.0, 18.5, 23.0)) {
+                    $b = if ($idx % 2 -eq 0) { $divBrush } else { $accBrush }
+                    $g.FillEllipse($b, [float]($dx - 0.8), [float]$dy, 1.9, 1.9)
+                    $idx++
+                }
+            }
             'segmented' {
                 $g.DrawLine($penDiv, $dx, 8, $dx, 15)
                 $g.DrawLine($penAcc, $dx, 17, $dx, 18)
                 $g.DrawLine($penDiv, $dx, 20, $dx, 27)
+            }
+            'notch' {
+                $g.DrawLine($penDiv, $dx, 8, $dx, 14)
+                $g.FillRectangle($accBrush, [float]($dx - 0.6), 16.5, 2.2, 2.2)
+                $g.DrawLine($penDiv, $dx, 21, $dx, 27)
+            }
+            'brackets' {
+                $g.DrawLine($penDiv, $dx, 7, $dx, 11)
+                $g.FillEllipse($accBrush, [float]($dx - 0.7), 16.8, 2.0, 2.0)
+                $g.DrawLine($penDiv, $dx, 24, $dx, 28)
+            }
+            'neon' {
+                $g.DrawLine($penDiv, $dx, 8, $dx, 27)
+                $g.DrawLine($penAcc, $dx, 13, $dx, 22)
             }
             'tapered' {
                 $g.DrawLine($penDiv, $dx, 9, $dx, 26)
@@ -745,7 +865,7 @@ function Build-TopBar {
         }
     }
 
-    $penAcc.Dispose(); $divBrush.Dispose(); $penDiv.Dispose()
+    $accBrush.Dispose(); $penAcc.Dispose(); $divBrush.Dispose(); $penDiv.Dispose()
     $g.Dispose()
     return $bmp
 }
@@ -929,6 +1049,86 @@ $themes = @(
         DownBg = '#238790'; DownFg = '#0D1117'
         ExitOverBg = '#F85149'; ExitOverFg = '#0D1117'
         ExitDownBg = '#C93B35'; ExitDownFg = '#FFFFFF'
+    },
+    @{
+        File = 'Catppuccin Mocha.avroskin'
+        SkinName = 'Catppuccin Mocha'
+        SkinVersion = '1.0'
+        DesignerComment = 'Warm espresso-charcoal Catppuccin Mocha toolbar with top-cap tab accents, notched dividers, peach Avro emblem, mauve controls, and teal Bangla badge.'
+        Base = '#1E1E2E'; OuterBorder = '#36374A'; TopHighlight = '#29293D'; TopGlow = '#6C7086'; TopBottomShadow = ''
+        Divider = '#383A4E'; DividerStyle = 'notch'; DividerAccent = '#CBA6F7'
+        PillRadius = 6.5; PillBottomShadow = ''
+        Fg = '#CBA6F7'; AvroFg = '#FAB387'; ExitFg = '#F38BA8'
+        EngNormalBg = '#28293D'; EngBorder = '#45475A'; EngHighlight = '#36384F'
+        ModeAccent = 'topcap'; EngAccentHex = '#89B4FA'; BanAccentHex = '#94E2D5'
+        BanNormalBg = '#1E3336'; BanBorder = '#365E63'; BanHighlight = '#29484D'; BanFg = '#94E2D5'
+        BanOverBg = '#94E2D5'; BanOverFg = '#1E1E2E'
+        BanDownBg = '#6BB3A8'; BanDownFg = '#1E1E2E'
+        LayoutBarBg = '#26273B'; LayoutBarBorder = '#45475A'
+        OverBg = '#CBA6F7'; OverFg = '#1E1E2E'
+        DownBg = '#9B7BC2'; DownFg = '#1E1E2E'
+        ExitOverBg = '#F38BA8'; ExitOverFg = '#1E1E2E'
+        ExitDownBg = '#C46883'; ExitDownFg = '#1E1E2E'
+    },
+    @{
+        File = 'Nord Frost.avroskin'
+        SkinName = 'Nord Frost'
+        SkinVersion = '1.0'
+        DesignerComment = 'Arctic Polar Night slate toolbar with frost-cyan controls, Nordic bracket dividers, ring-to-bullseye toggle indicator, and Aurora red exit cue.'
+        Base = '#2E3440'; OuterBorder = '#434C5E'; TopHighlight = '#38404F'; TopGlow = '#5E81AC'; TopBottomShadow = ''
+        Divider = '#434C5E'; DividerStyle = 'brackets'; DividerAccent = '#88C0D0'
+        PillRadius = 4.0; PillBottomShadow = ''
+        Fg = '#ECEFF4'; AvroFg = '#88C0D0'; ExitFg = '#BF616A'
+        EngNormalBg = '#3B4252'; EngBorder = '#4C566A'; EngHighlight = '#464F62'
+        ModeAccent = 'ring'; BanModeAccent = 'bullseye'; EngAccentHex = '#81A1C1'; BanAccentHex = '#8FBCBB'
+        BanNormalBg = '#2B3E44'; BanBorder = '#43646E'; BanHighlight = '#375058'; BanFg = '#8FBCBB'
+        BanOverBg = '#8FBCBB'; BanOverFg = '#2E3440'
+        BanDownBg = '#6B9998'; BanDownFg = '#2E3440'
+        LayoutBarBg = '#373E4D'; LayoutBarBorder = '#4C566A'
+        OverBg = '#88C0D0'; OverFg = '#2E3440'
+        DownBg = '#5E81AC'; DownFg = '#ECEFF4'
+        ExitOverBg = '#BF616A'; ExitOverFg = '#ECEFF4'
+        ExitDownBg = '#984A52'; ExitDownFg = '#ECEFF4'
+    },
+    @{
+        File = 'Tokyo Night.avroskin'
+        SkinName = 'Tokyo Night'
+        SkinVersion = '1.0'
+        DesignerComment = 'Electric midnight-blue Tokyo Night toolbar with glowing neon-bar mode indicators, vibrant blue controls, violet Avro mark, and neon-core dividers.'
+        Base = '#1A1B26'; OuterBorder = '#2F354D'; TopHighlight = '#232637'; TopGlow = '#3D59A1'; TopBottomShadow = ''
+        Divider = '#2D324A'; DividerStyle = 'neon'; DividerAccent = '#7AA2F7'
+        PillRadius = 4.5; PillBottomShadow = ''
+        Fg = '#7AA2F7'; AvroFg = '#BB9AF7'; ExitFg = '#F7768E'
+        EngNormalBg = '#24283B'; EngBorder = '#3B4261'; EngHighlight = '#2F354F'
+        ModeAccent = 'neonbar'; EngAccentHex = '#7AA2F7'; BanAccentHex = '#7DCFFF'
+        BanNormalBg = '#1B2E3E'; BanBorder = '#2F526E'; BanHighlight = '#243F54'; BanFg = '#7DCFFF'
+        BanOverBg = '#7DCFFF'; BanOverFg = '#1A1B26'
+        BanDownBg = '#559CC4'; BanDownFg = '#1A1B26'
+        LayoutBarBg = '#222638'; LayoutBarBorder = '#3B4261'
+        OverBg = '#7AA2F7'; OverFg = '#1A1B26'
+        DownBg = '#5474C4'; DownFg = '#FFFFFF'
+        ExitOverBg = '#F7768E'; ExitOverFg = '#1A1B26'
+        ExitDownBg = '#C7566B'; ExitDownFg = '#FFFFFF'
+    },
+    @{
+        File = 'Matcha Cream.avroskin'
+        SkinName = 'Matcha Cream'
+        SkinVersion = '1.0'
+        DesignerComment = 'Botanical oat-paper light toolbar with organic 8px pills, leaf-dot dividers, soft pill-tab indicators, terracotta Avro mark, and deep pine Bangla state.'
+        Base = '#F3F5EE'; OuterBorder = '#CFD7C2'; TopHighlight = '#FCFDF9'; TopGlow = '#FFFFFF'; TopBottomShadow = '#E2E8D8'
+        Divider = '#BCC7AC'; DividerStyle = 'leaf'; DividerAccent = '#7A9A6D'
+        PillRadius = 8.0; PillBottomShadow = '#DAE2CE'
+        Fg = '#2F3E2E'; AvroFg = '#C26D4A'; ExitFg = '#C85A53'
+        EngNormalBg = '#FAFBF7'; EngBorder = '#D5DEC7'; EngHighlight = '#FFFFFF'
+        ModeAccent = 'pilltab'; EngAccentHex = '#7A9A6D'; BanAccentHex = '#2B6E63'
+        BanNormalBg = '#E1EFE9'; BanBorder = '#B4D4C6'; BanHighlight = '#F2F9F6'; BanFg = '#2B6E63'
+        BanOverBg = '#3B8477'; BanOverFg = '#FAFBF7'
+        BanDownBg = '#9EC4B8'; BanDownFg = '#2F3E2E'
+        LayoutBarBg = '#EAEFE2'; LayoutBarBorder = '#CFD8C1'
+        OverBg = '#5B8C5A'; OverFg = '#FAFBF7'
+        DownBg = '#B9CCB0'; DownFg = '#2F3E2E'
+        ExitOverBg = '#C85A53'; ExitOverFg = '#FAFBF7'
+        ExitDownBg = '#A1433D'; ExitDownFg = '#FAFBF7'
     }
 )
 
@@ -991,8 +1191,9 @@ foreach ($t in $themes) {
         @{ State = 'over';   XmlSuffix = 'Over';   OuterBg = $t.Base; PillBg = $t.OverBg;      Border = '';           Highlight = '';              Fg = $t.OverFg; DrawPill = $true; Fallback = { Render-ModePill $EngLabel $t.Base $t.OverBg      ''           ''               $t.OverFg $true $false $r } },
         @{ State = 'down';   XmlSuffix = 'Down';   OuterBg = $t.Base; PillBg = $t.DownBg;      Border = '';           Highlight = '';              Fg = $t.DownFg; DrawPill = $true; Fallback = { Render-ModePill $EngLabel $t.Base $t.DownBg      ''           ''               $t.DownFg $true $false $r } }
     )
+    $banAccentMode = Get-ThemeVal $t 'BanModeAccent' $t.ModeAccent
     Set-SkinButtonStates $m 'KeyboardModeBangla' $iconsDir 'keyboard-mode\bangla' 66 28 $r @(
-        @{ State = 'normal'; XmlSuffix = 'Normal'; OuterBg = $t.Base; PillBg = $t.BanNormalBg; Border = $t.BanBorder; Highlight = $t.BanHighlight; BottomShadow = $pShadow; AccentMode = $t.ModeAccent; AccentHex = $t.BanAccentHex; Fg = $t.BanFg;     DrawPill = $true; Fallback = { Render-ModePill $BanLabel $t.Base $t.BanNormalBg $t.BanBorder $t.BanHighlight $t.BanFg     $true $false $r $pShadow $t.ModeAccent $t.BanAccentHex } },
+        @{ State = 'normal'; XmlSuffix = 'Normal'; OuterBg = $t.Base; PillBg = $t.BanNormalBg; Border = $t.BanBorder; Highlight = $t.BanHighlight; BottomShadow = $pShadow; AccentMode = $banAccentMode; AccentHex = $t.BanAccentHex; Fg = $t.BanFg;     DrawPill = $true; Fallback = { Render-ModePill $BanLabel $t.Base $t.BanNormalBg $t.BanBorder $t.BanHighlight $t.BanFg     $true $false $r $pShadow $banAccentMode $t.BanAccentHex } },
         @{ State = 'over';   XmlSuffix = 'Over';   OuterBg = $t.Base; PillBg = $t.BanOverBg;   Border = '';           Highlight = '';              Fg = $t.BanOverFg; DrawPill = $true; Fallback = { Render-ModePill $BanLabel $t.Base $t.BanOverBg   ''           ''               $t.BanOverFg $true $false $r } },
         @{ State = 'down';   XmlSuffix = 'Down';   OuterBg = $t.Base; PillBg = $t.BanDownBg;   Border = '';           Highlight = '';              Fg = $t.BanDownFg; DrawPill = $true; Fallback = { Render-ModePill $BanLabel $t.Base $t.BanDownBg   ''           ''               $t.BanDownFg $true $false $r } }
     )

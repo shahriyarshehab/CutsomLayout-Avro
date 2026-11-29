@@ -52,6 +52,38 @@ Serene twilight-indigo Rosé Pine Moon toolbar (`#232136`) with `6px` borderless
 
 - **Download:** [Rose Pine Moon.avroskin](<./Rose Pine Moon.avroskin>)
 
+### Catppuccin Mocha (`v1.0`)
+
+Warm espresso-charcoal Catppuccin Mocha toolbar (`#1E1E2E`) with `6.5px` pills, top-cap tab indicators (`#89B4FA` / `#94E2D5`), notched dividers, a peach Avro emblem (`#FAB387`), mauve controls (`#CBA6F7`), and a teal Bangla badge.
+
+![Catppuccin Mocha skin preview](previews/catppuccin-mocha.png)
+
+- **Download:** [Catppuccin Mocha.avroskin](<./Catppuccin Mocha.avroskin>)
+
+### Nord Frost (`v1.0`)
+
+Arctic Polar Night slate toolbar (`#2E3440`) with crisp `4px` pills, Nordic bracket dividers, an English-ring to Bangla-bullseye toggle indicator, frost-cyan controls (`#88C0D0`), and an Aurora red exit cue (`#BF616A`).
+
+![Nord Frost skin preview](previews/nord-frost.png)
+
+- **Download:** [Nord Frost.avroskin](<./Nord Frost.avroskin>)
+
+### Tokyo Night (`v1.0`)
+
+Electric midnight-blue Tokyo Night toolbar (`#1A1B26`) with `4.5px` pills, glowing neon-bar mode indicators, neon-core dividers, electric blue controls (`#7AA2F7`), a violet Avro emblem (`#BB9AF7`), and coral-red exit feedback (`#F7768E`).
+
+![Tokyo Night skin preview](previews/tokyo-night.png)
+
+- **Download:** [Tokyo Night.avroskin](<./Tokyo Night.avroskin>)
+
+### Matcha Cream (`v1.0`)
+
+Botanical oat-paper light toolbar (`#F3F5EE`) featuring organic `8px` pills, alternating leaf-dot dividers, soft pill-tab indicators, a terracotta Avro emblem (`#C26D4A`), deep forest-ink controls (`#2F3E2E`), and a pine-teal Bangla badge (`#2B6E63`).
+
+![Matcha Cream skin preview](previews/matcha-cream.png)
+
+- **Download:** [Matcha Cream.avroskin](<./Matcha Cream.avroskin>)
+
 ---
 
 ## Keyboard Layouts
@@ -109,7 +141,7 @@ Edit any transparent PNG inside [`icons/`](icons/README.md) (see [`icons/README.
 
 ### 2. Edit Theme Colors or Geometry
 
-Modify the `$themes` table in [`scripts/build-skins.ps1`](scripts/build-skins.ps1) to tweak colors, pill corner radius (`PillRadius`), mode accents (`dot`, `underline`, `stripe`, `none`), or divider styles (`dots`, `solid`, `tapered`, `segmented`).
+Modify the `$themes` table in [`scripts/build-skins.ps1`](scripts/build-skins.ps1) to tweak colors, pill corner radius (`PillRadius`), mode accents (`dot`, `underline`, `stripe`, `topcap`, `ring`, `bullseye`, `neonbar`, `pilltab`, `none`), or divider styles (`dots`, `solid`, `tapered`, `segmented`, `notch`, `brackets`, `neon`, `leaf`).
 
 ### 3. Rebuild Skins & Previews
 
@@ -138,10 +170,14 @@ Optional script flags:
 .
 ├── Bijoy Layout For Avro Keyboard.avrolayout
 ├── UniBijoy.avrolayout
+├── Catppuccin Mocha.avroskin
 ├── Marshmallow White.avroskin
+├── Matcha Cream.avroskin
+├── Nord Frost.avroskin
 ├── Obsidian.avroskin
 ├── Rose Pine Mini.avroskin
 ├── Rose Pine Moon.avroskin
+├── Tokyo Night.avroskin
 ├── icons/
 │   ├── README.md
 │   ├── avro-icon/                # 30×28 px (normal.png, over.png, down.png)
@@ -152,10 +188,14 @@ Optional script flags:
 │   │   └── english/              # 66×28 px
 │   └── tools/                    # 30×28 px
 ├── previews/
+│   ├── catppuccin-mocha.png
 │   ├── marshmallow-white.png
+│   ├── matcha-cream.png
+│   ├── nord-frost.png
 │   ├── obsidian.png
 │   ├── rose-pine-mini.png
-│   └── rose-pine-moon.png
+│   ├── rose-pine-moon.png
+│   └── tokyo-night.png
 ├── scripts/
 │   ├── build-skins.ps1
 │   └── update-previews.ps1
