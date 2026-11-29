@@ -423,17 +423,23 @@ function Render-ModePill {
 
     $brush = New-Object System.Drawing.SolidBrush($fg)
 
-    # Detect Bangla label (contains non-ASCII) -> use a Bangla-capable font
+    $sf = New-Object System.Drawing.StringFormat
+    $sf.Alignment     = [System.Drawing.StringAlignment]::Center
+    $sf.LineAlignment = [System.Drawing.StringAlignment]::Center
+    $xOff = switch ($AccentMode) { 'stripe' { 4.5 } 'dot' { 3.5 } default { 0.0 } }
+    $yOff = if ($AccentMode -eq 'underline') { -1.5 } else { 0.0 }
+
+    # Detect Bangla label (contains non-ASCII) -> render supersampled 4x to avoid bitmap hinting artifacts
     $isUnicode = $Label -match '[^\x00-\x7F]'
     if ($isUnicode) {
-        # Try Bangla-capable fonts in priority order; fall back to Sans Serif
-        $fontFamilies = @('SolaimanLipi', 'Kalpurush', 'Vrinda', 'Nirmala UI', 'Arial Unicode MS', 'Segoe UI')
-        $chosenFont   = $null
+        $fontFamilies = @('Potro Sans Bangla SemiBold', 'Potro Sans Bangla Medium', 'Nirmala UI', 'Siyam Rupali', 'SolaimanLipi', 'Kalpurush', 'Vrinda', 'Arial Unicode MS', 'Segoe UI')
+        $ss = 4
+        $chosenFont = $null
         foreach ($fname in $fontFamilies) {
             try {
                 $ff = New-Object System.Drawing.FontFamily($fname)
                 if ($ff.IsStyleAvailable([System.Drawing.FontStyle]::Regular)) {
-                    $chosenFont = New-Object System.Drawing.Font($ff, 12.5, [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Pixel)
+                    $chosenFont = New-Object System.Drawing.Font($ff, (15.0 * $ss), [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Pixel)
                     $ff.Dispose()
                     break
                 }
@@ -441,19 +447,71 @@ function Render-ModePill {
             } catch { }
         }
         if (-not $chosenFont) {
-            $chosenFont = New-Object System.Drawing.Font('Microsoft Sans Serif', 12.5, [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Pixel)
+            $chosenFont = New-Object System.Drawing.Font('Microsoft Sans Serif', (15.0 * $ss), [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Pixel)
+        }
+
+        $hiBmp = New-Object System.Drawing.Bitmap(($W * $ss), ($H * $ss), [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+        $loBmp = New-Object System.Drawing.Bitmap($W, $H, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+        try {
+            $hg = [System.Drawing.Graphics]::FromImage($hiBmp)
+            try {
+                $hg.Clear([System.Drawing.Color]::Transparent)
+                $hg.SmoothingMode     = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+                $hg.PixelOffsetMode   = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+                $hg.TextRenderingHint = [System.Drawing.Text.TextRenderingHint]::AntiAlias
+                $hiBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::White)
+                try {
+                    $hiRect = New-Object System.Drawing.RectangleF(($xOff * $ss), ($yOff * $ss), (($W - $xOff) * $ss), ($H * $ss))
+                    $hg.DrawString($Label, $chosenFont, $hiBrush, $hiRect, $sf)
+                }
+                finally {
+                    $hiBrush.Dispose()
+                }
+            }
+            finally {
+                $hg.Dispose()
+            }
+
+            $lg = [System.Drawing.Graphics]::FromImage($loBmp)
+            try {
+                $lg.Clear([System.Drawing.Color]::Transparent)
+                $lg.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+                $lg.PixelOffsetMode   = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+                $lg.DrawImage($hiBmp, 0, 0, $W, $H)
+            }
+            finally {
+                $lg.Dispose()
+            }
+
+            # Boost stem alpha slightly (1.20x) so downsampled Bangla strokes stay crisp and match English weight
+            for ($py = 0; $py -lt $H; $py++) {
+                for ($px = 0; $px -lt $W; $px++) {
+                    $sp = $loBmp.GetPixel($px, $py)
+                    if ($sp.A -gt 2) {
+                        $t = [Math]::Min(1.0, ($sp.A / 255.0) * 1.20)
+                        if ($TransparentOnly) {
+                            $a = [int][Math]::Round($t * 255.0)
+                            $bmp.SetPixel($px, $py, [System.Drawing.Color]::FromArgb($a, 255, 255, 255))
+                        } else {
+                            $bg = $bmp.GetPixel($px, $py)
+                            $r  = [int][Math]::Round($bg.R + $t * ($fg.R - $bg.R))
+                            $gr = [int][Math]::Round($bg.G + $t * ($fg.G - $bg.G))
+                            $b  = [int][Math]::Round($bg.B + $t * ($fg.B - $bg.B))
+                            $bmp.SetPixel($px, $py, [System.Drawing.Color]::FromArgb(255, $r, $gr, $b))
+                        }
+                    }
+                }
+            }
+        }
+        finally {
+            $loBmp.Dispose()
+            $hiBmp.Dispose()
         }
     } else {
         $chosenFont = New-Object System.Drawing.Font('Segoe UI', 8.25, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Point)
+        $rect = New-Object System.Drawing.RectangleF($xOff, $yOff, ($W - $xOff), $H)
+        $g.DrawString($Label, $chosenFont, $brush, $rect, $sf)
     }
-
-    $sf = New-Object System.Drawing.StringFormat
-    $sf.Alignment     = [System.Drawing.StringAlignment]::Center
-    $sf.LineAlignment = [System.Drawing.StringAlignment]::Center
-    $xOff = switch ($AccentMode) { 'stripe' { 4.5 } 'dot' { 3.5 } default { 0.0 } }
-    $yOff = if ($AccentMode -eq 'underline') { -1.5 } else { 0.0 }
-    $rect = New-Object System.Drawing.RectangleF($xOff, $yOff, ($W - $xOff), $H)
-    $g.DrawString($Label, $chosenFont, $brush, $rect, $sf)
 
     $sf.Dispose(); $chosenFont.Dispose(); $brush.Dispose(); $g.Dispose()
     return $bmp
