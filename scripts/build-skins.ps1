@@ -354,13 +354,11 @@ function Render-CustomIconPill {
             # Tint monochrome/mask PNG using its alpha channel and the theme's foreground color
             $fg = Parse-Hex $FgHex
             $nudgeX = switch ($AccentMode) {
-                { $_ -in @('stripe', 'pilltab', 'neonbar', 'ring', 'bullseye') } { 2 }
-                'dot' { 1 }
+                { $_ -in @('pilltab', 'neonbar', 'ring', 'bullseye') } { 2 }
                 default { 0 }
             }
             $nudgeY = switch ($AccentMode) {
                 'topcap' { 1 }
-                'underline' { -1 }
                 default { 0 }
             }
             for ($y = 0; $y -lt $H; $y++) {
@@ -623,119 +621,229 @@ function Render-KeyboardLayoutPill {
         [bool]$DrawPill,
         [bool]$TransparentOnly = $false,
         [double]$BaseRadius = 6.0,
-        [string]$BottomShadowHex = ''
+        [string]$BottomShadowHex = '',
+        [string]$IconSet = 'classic'
     )
     $W = 42; $H = 28
-    $maskBmp = New-SupersampledIconBitmap $W $H {
-        param($g, $s)
-        $white = [System.Drawing.Color]::White
-        $br = New-Object System.Drawing.SolidBrush($white)
-        $penTile = New-Object System.Drawing.Pen($white, (1.3 * $s))
-        $penChev = New-Object System.Drawing.Pen($white, (1.65 * $s))
-        $penChev.StartCap = [System.Drawing.Drawing2D.LineCap]::Round
-        $penChev.EndCap   = [System.Drawing.Drawing2D.LineCap]::Round
-        $penChev.LineJoin = [System.Drawing.Drawing2D.LineJoin]::Round
-        try {
-            $tiles = @(
-                @{ X = 8.5;  Y = 7.5;  Fill = $true },
-                @{ X = 16.0; Y = 7.5;  Fill = $false },
-                @{ X = 8.5;  Y = 15.0; Fill = $false },
-                @{ X = 16.0; Y = 15.0; Fill = $false }
-            )
-            foreach ($tile in $tiles) {
-                $tp = New-RoundedRectPath ($tile.X * $s) ($tile.Y * $s) (5.0 * $s) (5.0 * $s) (0.9 * $s)
-                try {
-                    if ($tile.Fill) { $g.FillPath($br, $tp) }
-                    $g.DrawPath($penTile, $tp)
+    if ($IconSet -eq 'modern') {
+        $maskBmp = New-SupersampledIconBitmap $W $H {
+            param($g, $s)
+            $white = [System.Drawing.Color]::White
+            $br = New-Object System.Drawing.SolidBrush($white)
+            $penTile = New-Object System.Drawing.Pen($white, (1.3 * $s))
+            $penChev = New-Object System.Drawing.Pen($white, (1.65 * $s))
+            $penChev.StartCap = [System.Drawing.Drawing2D.LineCap]::Round
+            $penChev.EndCap   = [System.Drawing.Drawing2D.LineCap]::Round
+            $penChev.LineJoin = [System.Drawing.Drawing2D.LineJoin]::Round
+            try {
+                $tiles = @(
+                    @{ X = 8.5;  Y = 7.5;  Fill = $true },
+                    @{ X = 16.0; Y = 7.5;  Fill = $false },
+                    @{ X = 8.5;  Y = 15.0; Fill = $false },
+                    @{ X = 16.0; Y = 15.0; Fill = $false }
+                )
+                foreach ($tile in $tiles) {
+                    $tp = New-RoundedRectPath ($tile.X * $s) ($tile.Y * $s) (5.0 * $s) (5.0 * $s) (0.9 * $s)
+                    try {
+                        if ($tile.Fill) { $g.FillPath($br, $tp) }
+                        $g.DrawPath($penTile, $tp)
+                    }
+                    finally {
+                        $tp.Dispose()
+                    }
                 }
-                finally {
-                    $tp.Dispose()
-                }
+                $g.DrawLine($penChev, (25.8 * $s), (12.2 * $s), (29.6 * $s), (16.0 * $s))
+                $g.DrawLine($penChev, (29.6 * $s), (16.0 * $s), (33.4 * $s), (12.2 * $s))
             }
-            $g.DrawLine($penChev, (25.8 * $s), (12.2 * $s), (29.6 * $s), (16.0 * $s))
-            $g.DrawLine($penChev, (29.6 * $s), (16.0 * $s), (33.4 * $s), (12.2 * $s))
+            finally {
+                $penChev.Dispose()
+                $penTile.Dispose()
+                $br.Dispose()
+            }
+        }
+
+        if ($TransparentOnly) { return $maskBmp }
+        $bmp = New-PillCanvas $W $H $OuterBgHex $PillBgHex $BorderHex $HighlightHex $DrawPill $BaseRadius $BottomShadowHex
+        try {
+            Merge-ForegroundMaskOntoBitmap $bmp $maskBmp $FgHex 1.08
         }
         finally {
-            $penChev.Dispose()
-            $penTile.Dispose()
-            $br.Dispose()
+            $maskBmp.Dispose()
         }
+        return $bmp
     }
 
-    if ($TransparentOnly) { return $maskBmp }
-    $bmp = New-PillCanvas $W $H $OuterBgHex $PillBgHex $BorderHex $HighlightHex $DrawPill $BaseRadius $BottomShadowHex
+    if ($TransparentOnly) {
+        $bmp = New-Object System.Drawing.Bitmap($W, $H, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+        $g = [System.Drawing.Graphics]::FromImage($bmp)
+        $fg = [System.Drawing.Color]::White
+        $g.Clear([System.Drawing.Color]::FromArgb(0, 255, 255, 255))
+    } else {
+        $bmp = New-PillCanvas $W $H $OuterBgHex $PillBgHex $BorderHex $HighlightHex $DrawPill $BaseRadius $BottomShadowHex
+        $g = [System.Drawing.Graphics]::FromImage($bmp)
+        $fg = Parse-Hex $FgHex
+    }
+    $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+    $g.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+
+    $brush = New-Object System.Drawing.SolidBrush($fg)
+    $penTile = New-Object System.Drawing.Pen($fg, 1.2)
+    $penChev = New-Object System.Drawing.Pen($fg, 1.65)
+    $penChev.StartCap = [System.Drawing.Drawing2D.LineCap]::Round
+    $penChev.EndCap   = [System.Drawing.Drawing2D.LineCap]::Round
+    $penChev.LineJoin = [System.Drawing.Drawing2D.LineJoin]::Round
+
     try {
-        Merge-ForegroundMaskOntoBitmap $bmp $maskBmp $FgHex 1.08
+        $tileActive = New-RoundedRectPath 8.5  7.5  5.0 5.0 0.9
+        $tileTR     = New-RoundedRectPath 16.0 7.5  5.0 5.0 0.9
+        $tileBL     = New-RoundedRectPath 8.5  15.0 5.0 5.0 0.9
+        $tileBR     = New-RoundedRectPath 16.0 15.0 5.0 5.0 0.9
+        try {
+            $g.FillPath($brush, $tileActive)
+            $g.DrawPath($penTile, $tileActive)
+            $g.DrawPath($penTile, $tileTR)
+            $g.DrawPath($penTile, $tileBL)
+            $g.DrawPath($penTile, $tileBR)
+        }
+        finally {
+            $tileActive.Dispose(); $tileTR.Dispose(); $tileBL.Dispose(); $tileBR.Dispose()
+        }
+
+        $g.DrawLine($penChev, 25.8, 12.2, 29.6, 16.0)
+        $g.DrawLine($penChev, 29.6, 16.0, 33.4, 12.2)
     }
     finally {
-        $maskBmp.Dispose()
+        $penChev.Dispose()
+        $penTile.Dispose()
+        $brush.Dispose()
+        $g.Dispose()
     }
     return $bmp
 }
 
 function Render-VectorPill30x28 {
-    param([string]$Kind, [string]$OuterBgHex, [string]$PillBgHex, [string]$FgHex, [bool]$DrawPill, [bool]$TransparentOnly = $false, [double]$BaseRadius = 6.0)
-    $maskBmp = New-SupersampledIconBitmap 30 28 {
-        param($g, $s)
-        $white = [System.Drawing.Color]::White
-        $pen = New-Object System.Drawing.Pen($white, (1.55 * $s))
-        $pen.StartCap = [System.Drawing.Drawing2D.LineCap]::Round
-        $pen.EndCap   = [System.Drawing.Drawing2D.LineCap]::Round
-        $pen.LineJoin = [System.Drawing.Drawing2D.LineJoin]::Round
-        try {
-            switch ($Kind) {
-                'Tools' {
-                    # Precision 8-tooth settings gear
-                    $cx = 15.0 * $s; $cy = 14.0 * $s
-                    $rOut = 7.8 * $s; $rIn = 5.6 * $s
-                    $pts = New-Object System.Collections.Generic.List[System.Drawing.PointF]
-                    $n = 8
-                    for ($i = 0; $i -lt $n; $i++) {
-                        $a0 = ($i * 2.0 * [Math]::PI / $n) - 0.16
-                        $a1 = ($i * 2.0 * [Math]::PI / $n) + 0.16
-                        $a2 = (($i + 0.5) * 2.0 * [Math]::PI / $n) - 0.18
-                        $a3 = (($i + 0.5) * 2.0 * [Math]::PI / $n) + 0.18
-                        $pts.Add([System.Drawing.PointF]::new([float]($cx + $rOut * [Math]::Cos($a0)), [float]($cy + $rOut * [Math]::Sin($a0))))
-                        $pts.Add([System.Drawing.PointF]::new([float]($cx + $rOut * [Math]::Cos($a1)), [float]($cy + $rOut * [Math]::Sin($a1))))
-                        $pts.Add([System.Drawing.PointF]::new([float]($cx + $rIn  * [Math]::Cos($a2)), [float]($cy + $rIn  * [Math]::Sin($a2))))
-                        $pts.Add([System.Drawing.PointF]::new([float]($cx + $rIn  * [Math]::Cos($a3)), [float]($cy + $rIn  * [Math]::Sin($a3))))
+    param([string]$Kind, [string]$OuterBgHex, [string]$PillBgHex, [string]$FgHex, [bool]$DrawPill, [bool]$TransparentOnly = $false, [double]$BaseRadius = 6.0, [string]$IconSet = 'classic')
+    if ($IconSet -eq 'modern') {
+        $maskBmp = New-SupersampledIconBitmap 30 28 {
+            param($g, $s)
+            $white = [System.Drawing.Color]::White
+            $pen = New-Object System.Drawing.Pen($white, (1.55 * $s))
+            $pen.StartCap = [System.Drawing.Drawing2D.LineCap]::Round
+            $pen.EndCap   = [System.Drawing.Drawing2D.LineCap]::Round
+            $pen.LineJoin = [System.Drawing.Drawing2D.LineJoin]::Round
+            try {
+                switch ($Kind) {
+                    'Tools' {
+                        # Precision 8-tooth settings gear
+                        $cx = 15.0 * $s; $cy = 14.0 * $s
+                        $rOut = 7.8 * $s; $rIn = 5.6 * $s
+                        $pts = New-Object System.Collections.Generic.List[System.Drawing.PointF]
+                        $n = 8
+                        for ($i = 0; $i -lt $n; $i++) {
+                            $a0 = ($i * 2.0 * [Math]::PI / $n) - 0.16
+                            $a1 = ($i * 2.0 * [Math]::PI / $n) + 0.16
+                            $a2 = (($i + 0.5) * 2.0 * [Math]::PI / $n) - 0.18
+                            $a3 = (($i + 0.5) * 2.0 * [Math]::PI / $n) + 0.18
+                            $pts.Add([System.Drawing.PointF]::new([float]($cx + $rOut * [Math]::Cos($a0)), [float]($cy + $rOut * [Math]::Sin($a0))))
+                            $pts.Add([System.Drawing.PointF]::new([float]($cx + $rOut * [Math]::Cos($a1)), [float]($cy + $rOut * [Math]::Sin($a1))))
+                            $pts.Add([System.Drawing.PointF]::new([float]($cx + $rIn  * [Math]::Cos($a2)), [float]($cy + $rIn  * [Math]::Sin($a2))))
+                            $pts.Add([System.Drawing.PointF]::new([float]($cx + $rIn  * [Math]::Cos($a3)), [float]($cy + $rIn  * [Math]::Sin($a3))))
+                        }
+                        $g.DrawPolygon($pen, $pts.ToArray())
+                        $g.DrawEllipse($pen, [float]($cx - 2.4 * $s), [float]($cy - 2.4 * $s), [float](4.8 * $s), [float](4.8 * $s))
                     }
-                    $g.DrawPolygon($pen, $pts.ToArray())
-                    $g.DrawEllipse($pen, [float]($cx - 2.4 * $s), [float]($cy - 2.4 * $s), [float](4.8 * $s), [float](4.8 * $s))
-                }
-                'Exit' {
-                    # Open door frame + right arrow
-                    $door = New-Object System.Drawing.Drawing2D.GraphicsPath
-                    try {
-                        $door.AddLine((17.0 * $s), (6.5 * $s), (10.5 * $s), (6.5 * $s))
-                        $door.AddArc((8.0 * $s), (6.5 * $s), (4.0 * $s), (4.0 * $s), 270, -90)
-                        $door.AddLine((8.0 * $s), (8.5 * $s), (8.0 * $s), (19.5 * $s))
-                        $door.AddArc((8.0 * $s), (17.5 * $s), (4.0 * $s), (4.0 * $s), 180, -90)
-                        $door.AddLine((10.5 * $s), (21.5 * $s), (17.0 * $s), (21.5 * $s))
-                        $g.DrawPath($pen, $door)
+                    'Exit' {
+                        # Open door frame + right arrow
+                        $door = New-Object System.Drawing.Drawing2D.GraphicsPath
+                        try {
+                            $door.AddLine((17.0 * $s), (6.5 * $s), (10.5 * $s), (6.5 * $s))
+                            $door.AddArc((8.0 * $s), (6.5 * $s), (4.0 * $s), (4.0 * $s), 270, -90)
+                            $door.AddLine((8.0 * $s), (8.5 * $s), (8.0 * $s), (19.5 * $s))
+                            $door.AddArc((8.0 * $s), (17.5 * $s), (4.0 * $s), (4.0 * $s), 180, -90)
+                            $door.AddLine((10.5 * $s), (21.5 * $s), (17.0 * $s), (21.5 * $s))
+                            $g.DrawPath($pen, $door)
+                        }
+                        finally {
+                            $door.Dispose()
+                        }
+                        $g.DrawLine($pen, (13.5 * $s), (14.0 * $s), (22.5 * $s), (14.0 * $s))
+                        $g.DrawLine($pen, (19.5 * $s), (11.0 * $s), (22.5 * $s), (14.0 * $s))
+                        $g.DrawLine($pen, (19.5 * $s), (17.0 * $s), (22.5 * $s), (14.0 * $s))
                     }
-                    finally {
-                        $door.Dispose()
-                    }
-                    $g.DrawLine($pen, (13.5 * $s), (14.0 * $s), (22.5 * $s), (14.0 * $s))
-                    $g.DrawLine($pen, (19.5 * $s), (11.0 * $s), (22.5 * $s), (14.0 * $s))
-                    $g.DrawLine($pen, (19.5 * $s), (17.0 * $s), (22.5 * $s), (14.0 * $s))
                 }
             }
+            finally {
+                $pen.Dispose()
+            }
+        }
+
+        if ($TransparentOnly) { return $maskBmp }
+        $bmp = New-PillCanvas 30 28 $OuterBgHex $PillBgHex '' '' $DrawPill $BaseRadius
+        try {
+            Merge-ForegroundMaskOntoBitmap $bmp $maskBmp $FgHex 1.08
         }
         finally {
-            $pen.Dispose()
+            $maskBmp.Dispose()
+        }
+        return $bmp
+    }
+
+    if ($TransparentOnly) {
+        $bmp = New-Object System.Drawing.Bitmap(30, 28, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+        $g = [System.Drawing.Graphics]::FromImage($bmp)
+        $fg = [System.Drawing.Color]::White
+        $g.Clear([System.Drawing.Color]::FromArgb(0, 255, 255, 255))
+        $bgBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(0, 255, 255, 255))
+    } else {
+        $activeBgHex = if ($DrawPill) { $PillBgHex } else { $OuterBgHex }
+        $bmp = New-PillCanvas 30 28 $OuterBgHex $PillBgHex '' '' $DrawPill $BaseRadius
+        $g = [System.Drawing.Graphics]::FromImage($bmp)
+        $fg = Parse-Hex $FgHex
+        $bgBrush = New-Object System.Drawing.SolidBrush((Parse-Hex $activeBgHex))
+    }
+    $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+    $g.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+
+    $pen = New-Object System.Drawing.Pen($fg, 1.6)
+    $pen.StartCap = [System.Drawing.Drawing2D.LineCap]::Round
+    $pen.EndCap = [System.Drawing.Drawing2D.LineCap]::Round
+    $pen.LineJoin = [System.Drawing.Drawing2D.LineJoin]::Round
+    $brush = New-Object System.Drawing.SolidBrush($fg)
+
+    switch ($Kind) {
+        'Tools' {
+            $tracks = @(
+                @{ Y = 9.0;  KnobX = 19.0 },
+                @{ Y = 14.0; KnobX = 12.5 },
+                @{ Y = 19.0; KnobX = 19.0 }
+            )
+            foreach ($tr in $tracks) {
+                $y = [float]$tr.Y
+                $kx = [float]$tr.KnobX
+                $g.DrawLine($pen, 6.0, $y, 24.0, $y)
+                if ($TransparentOnly) { $g.CompositingMode = [System.Drawing.Drawing2D.CompositingMode]::SourceCopy }
+                $g.FillEllipse($bgBrush, ($kx - 2.1), ($y - 2.1), 4.2, 4.2)
+                if ($TransparentOnly) { $g.CompositingMode = [System.Drawing.Drawing2D.CompositingMode]::SourceOver }
+                $g.DrawEllipse($pen, ($kx - 2.1), ($y - 2.1), 4.2, 4.2)
+            }
+        }
+        'Exit' {
+            $door = New-Object System.Drawing.Drawing2D.GraphicsPath
+            $door.AddLine(17.5, 7.0, 10.5, 7.0)
+            $door.AddArc(8.5, 7.0, 4.0, 4.0, 270, -90)
+            $door.AddLine(8.5, 9.0, 8.5, 20.5)
+            $door.AddArc(8.5, 18.5, 4.0, 4.0, 180, -90)
+            $door.AddLine(10.5, 22.5, 17.5, 22.5)
+            $g.DrawPath($pen, $door)
+            $door.Dispose()
+
+            $g.DrawLine($pen, 14.0, 14.5, 23.0, 14.5)
+            $g.DrawLine($pen, 20.2, 11.5, 23.0, 14.5)
+            $g.DrawLine($pen, 20.2, 17.5, 23.0, 14.5)
         }
     }
 
-    if ($TransparentOnly) { return $maskBmp }
-    $bmp = New-PillCanvas 30 28 $OuterBgHex $PillBgHex '' '' $DrawPill $BaseRadius
-    try {
-        Merge-ForegroundMaskOntoBitmap $bmp $maskBmp $FgHex 1.08
-    }
-    finally {
-        $maskBmp.Dispose()
-    }
+    $bgBrush.Dispose(); $brush.Dispose(); $pen.Dispose(); $g.Dispose()
     return $bmp
 }
 
@@ -948,10 +1056,11 @@ function Set-SkinButtonStates {
         [int]$W,
         [int]$H,
         [double]$BaseRadius,
-        [hashtable[]]$States
+        [hashtable[]]$States,
+        [bool]$SkipCustomIcons = $false
     )
     foreach ($st in $States) {
-        $customPath = Resolve-CustomIconPath $IconsDir $IconFolder $st.State
+        $customPath = if ($SkipCustomIcons) { $null } else { Resolve-CustomIconPath $IconsDir $IconFolder $st.State }
         $bottomShadow = Get-ThemeVal $st 'BottomShadow' ''
         $accentMode   = Get-ThemeVal $st 'AccentMode' ''
         $accentHex    = Get-ThemeVal $st 'AccentHex' ''
@@ -1054,6 +1163,7 @@ $themes = @(
         File = 'Catppuccin Mocha.avroskin'
         SkinName = 'Catppuccin Mocha'
         SkinVersion = '1.0'
+        IconSet = 'modern'
         DesignerComment = 'Warm espresso-charcoal Catppuccin Mocha toolbar with top-cap tab accents, notched dividers, peach Avro emblem, mauve controls, and teal Bangla badge.'
         Base = '#1E1E2E'; OuterBorder = '#36374A'; TopHighlight = '#29293D'; TopGlow = '#6C7086'; TopBottomShadow = ''
         Divider = '#383A4E'; DividerStyle = 'notch'; DividerAccent = '#CBA6F7'
@@ -1074,6 +1184,7 @@ $themes = @(
         File = 'Nord Frost.avroskin'
         SkinName = 'Nord Frost'
         SkinVersion = '1.0'
+        IconSet = 'modern'
         DesignerComment = 'Arctic Polar Night slate toolbar with frost-cyan controls, Nordic bracket dividers, ring-to-bullseye toggle indicator, and Aurora red exit cue.'
         Base = '#2E3440'; OuterBorder = '#434C5E'; TopHighlight = '#38404F'; TopGlow = '#5E81AC'; TopBottomShadow = ''
         Divider = '#434C5E'; DividerStyle = 'brackets'; DividerAccent = '#88C0D0'
@@ -1094,6 +1205,7 @@ $themes = @(
         File = 'Tokyo Night.avroskin'
         SkinName = 'Tokyo Night'
         SkinVersion = '1.0'
+        IconSet = 'modern'
         DesignerComment = 'Electric midnight-blue Tokyo Night toolbar with glowing neon-bar mode indicators, vibrant blue controls, violet Avro mark, and neon-core dividers.'
         Base = '#1A1B26'; OuterBorder = '#2F354D'; TopHighlight = '#232637'; TopGlow = '#3D59A1'; TopBottomShadow = ''
         Divider = '#2D324A'; DividerStyle = 'neon'; DividerAccent = '#7AA2F7'
@@ -1114,6 +1226,7 @@ $themes = @(
         File = 'Matcha Cream.avroskin'
         SkinName = 'Matcha Cream'
         SkinVersion = '1.0'
+        IconSet = 'modern'
         DesignerComment = 'Botanical oat-paper light toolbar with organic 8px pills, leaf-dot dividers, soft pill-tab indicators, terracotta Avro mark, and deep pine Bangla state.'
         Base = '#F3F5EE'; OuterBorder = '#CFD7C2'; TopHighlight = '#FCFDF9'; TopGlow = '#FFFFFF'; TopBottomShadow = '#E2E8D8'
         Divider = '#BCC7AC'; DividerStyle = 'leaf'; DividerAccent = '#7A9A6D'
@@ -1198,12 +1311,15 @@ foreach ($t in $themes) {
         @{ State = 'down';   XmlSuffix = 'Down';   OuterBg = $t.Base; PillBg = $t.BanDownBg;   Border = '';           Highlight = '';              Fg = $t.BanDownFg; DrawPill = $true; Fallback = { Render-ModePill $BanLabel $t.Base $t.BanDownBg   ''           ''               $t.BanDownFg $true $false $r } }
     )
 
+    $iconSet = Get-ThemeVal $t 'IconSet' 'classic'
+    $skipVecCustom = ($iconSet -eq 'modern')
+
     # KeyboardLayout selector pill beside KeyboardMode (42x28)
     Set-SkinButtonStates $m 'KeyboardLayout' $iconsDir 'keyboard-layout' 42 28 $r @(
-        @{ State = 'normal'; XmlSuffix = 'Normal'; OuterBg = $t.Base; PillBg = $t.LayoutBarBg; Border = $t.LayoutBarBorder; Highlight = $t.EngHighlight; BottomShadow = $pShadow; Fg = $t.Fg;     DrawPill = $true; Fallback = { Render-KeyboardLayoutPill $t.Base $t.LayoutBarBg $t.LayoutBarBorder $t.EngHighlight $t.Fg     $true $false $r $pShadow } },
-        @{ State = 'over';   XmlSuffix = 'Over';   OuterBg = $t.Base; PillBg = $t.OverBg;      Border = '';                 Highlight = '';              Fg = $t.OverFg; DrawPill = $true; Fallback = { Render-KeyboardLayoutPill $t.Base $t.OverBg      ''                 ''              $t.OverFg $true $false $r } },
-        @{ State = 'down';   XmlSuffix = 'Down';   OuterBg = $t.Base; PillBg = $t.DownBg;      Border = '';                 Highlight = '';              Fg = $t.DownFg; DrawPill = $true; Fallback = { Render-KeyboardLayoutPill $t.Base $t.DownBg      ''                 ''              $t.DownFg $true $false $r } }
-    )
+        @{ State = 'normal'; XmlSuffix = 'Normal'; OuterBg = $t.Base; PillBg = $t.LayoutBarBg; Border = $t.LayoutBarBorder; Highlight = $t.EngHighlight; BottomShadow = $pShadow; Fg = $t.Fg;     DrawPill = $true; Fallback = { Render-KeyboardLayoutPill $t.Base $t.LayoutBarBg $t.LayoutBarBorder $t.EngHighlight $t.Fg     $true $false $r $pShadow $iconSet } },
+        @{ State = 'over';   XmlSuffix = 'Over';   OuterBg = $t.Base; PillBg = $t.OverBg;      Border = '';                 Highlight = '';              Fg = $t.OverFg; DrawPill = $true; Fallback = { Render-KeyboardLayoutPill $t.Base $t.OverBg      ''                 ''              $t.OverFg $true $false $r '' $iconSet } },
+        @{ State = 'down';   XmlSuffix = 'Down';   OuterBg = $t.Base; PillBg = $t.DownBg;      Border = '';                 Highlight = '';              Fg = $t.DownFg; DrawPill = $true; Fallback = { Render-KeyboardLayoutPill $t.Base $t.DownBg      ''                 ''              $t.DownFg $true $false $r '' $iconSet } }
+    ) $skipVecCustom
 
     # Vector controls: Tools
     $vectorControls = @(
@@ -1212,18 +1328,18 @@ foreach ($t in $themes) {
     foreach ($vc in $vectorControls) {
         $kind = $vc.Kind
         Set-SkinButtonStates $m $kind $iconsDir $vc.Folder 30 28 $r @(
-            @{ State = 'normal'; XmlSuffix = 'Normal'; OuterBg = $t.Base; PillBg = $t.Base;   Border = ''; Highlight = ''; Fg = $t.Fg;     DrawPill = $false; Fallback = { Render-VectorPill30x28 $kind $t.Base $t.Base   $t.Fg     $false $false $r } },
-            @{ State = 'over';   XmlSuffix = 'Over';   OuterBg = $t.Base; PillBg = $t.OverBg; Border = ''; Highlight = ''; Fg = $t.OverFg; DrawPill = $true;  Fallback = { Render-VectorPill30x28 $kind $t.Base $t.OverBg $t.OverFg $true  $false $r } },
-            @{ State = 'down';   XmlSuffix = 'Down';   OuterBg = $t.Base; PillBg = $t.DownBg; Border = ''; Highlight = ''; Fg = $t.DownFg; DrawPill = $true;  Fallback = { Render-VectorPill30x28 $kind $t.Base $t.DownBg $t.DownFg $true  $false $r } }
-        )
+            @{ State = 'normal'; XmlSuffix = 'Normal'; OuterBg = $t.Base; PillBg = $t.Base;   Border = ''; Highlight = ''; Fg = $t.Fg;     DrawPill = $false; Fallback = { Render-VectorPill30x28 $kind $t.Base $t.Base   $t.Fg     $false $false $r $iconSet } },
+            @{ State = 'over';   XmlSuffix = 'Over';   OuterBg = $t.Base; PillBg = $t.OverBg; Border = ''; Highlight = ''; Fg = $t.OverFg; DrawPill = $true;  Fallback = { Render-VectorPill30x28 $kind $t.Base $t.OverBg $t.OverFg $true  $false $r $iconSet } },
+            @{ State = 'down';   XmlSuffix = 'Down';   OuterBg = $t.Base; PillBg = $t.DownBg; Border = ''; Highlight = ''; Fg = $t.DownFg; DrawPill = $true;  Fallback = { Render-VectorPill30x28 $kind $t.Base $t.DownBg $t.DownFg $true  $false $r $iconSet } }
+        ) $skipVecCustom
     }
 
     # Exit button uses distinct love/crimson hover colors
     Set-SkinButtonStates $m 'Exit' $iconsDir 'exit' 30 28 $r @(
-        @{ State = 'normal'; XmlSuffix = 'Normal'; OuterBg = $t.Base; PillBg = $t.Base;       Border = ''; Highlight = ''; Fg = $t.ExitFg;     DrawPill = $false; Fallback = { Render-VectorPill30x28 'Exit' $t.Base $t.Base       $t.ExitFg     $false $false $r } },
-        @{ State = 'over';   XmlSuffix = 'Over';   OuterBg = $t.Base; PillBg = $t.ExitOverBg; Border = ''; Highlight = ''; Fg = $t.ExitOverFg; DrawPill = $true;  Fallback = { Render-VectorPill30x28 'Exit' $t.Base $t.ExitOverBg $t.ExitOverFg $true  $false $r } },
-        @{ State = 'down';   XmlSuffix = 'Down';   OuterBg = $t.Base; PillBg = $t.ExitDownBg; Border = ''; Highlight = ''; Fg = $t.ExitDownFg; DrawPill = $true;  Fallback = { Render-VectorPill30x28 'Exit' $t.Base $t.ExitDownBg $t.ExitDownFg $true  $false $r } }
-    )
+        @{ State = 'normal'; XmlSuffix = 'Normal'; OuterBg = $t.Base; PillBg = $t.Base;       Border = ''; Highlight = ''; Fg = $t.ExitFg;     DrawPill = $false; Fallback = { Render-VectorPill30x28 'Exit' $t.Base $t.Base       $t.ExitFg     $false $false $r $iconSet } },
+        @{ State = 'over';   XmlSuffix = 'Over';   OuterBg = $t.Base; PillBg = $t.ExitOverBg; Border = ''; Highlight = ''; Fg = $t.ExitOverFg; DrawPill = $true;  Fallback = { Render-VectorPill30x28 'Exit' $t.Base $t.ExitOverBg $t.ExitOverFg $true  $false $r $iconSet } },
+        @{ State = 'down';   XmlSuffix = 'Down';   OuterBg = $t.Base; PillBg = $t.ExitDownBg; Border = ''; Highlight = ''; Fg = $t.ExitDownFg; DrawPill = $true;  Fallback = { Render-VectorPill30x28 'Exit' $t.Base $t.ExitDownBg $t.ExitDownFg $true  $false $r $iconSet } }
+    ) $skipVecCustom
 
     Save-SkinXml $doc $outPath
     Write-Output "Built $($t.File) (v$($t.SkinVersion))"
