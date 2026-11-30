@@ -1242,6 +1242,27 @@ $themes = @(
         DownBg = '#B9CCB0'; DownFg = '#2F3E2E'
         ExitOverBg = '#C85A53'; ExitOverFg = '#FAFBF7'
         ExitDownBg = '#A1433D'; ExitDownFg = '#FAFBF7'
+    },
+    @{
+        File = 'Forest Dusk.avroskin'
+        SkinName = 'Forest Dusk'
+        SkinVersion = '1.0'
+        IconSet = 'modern'
+        DesignerComment = 'Deep woodland evening toolbar — rich bark-brown base, moss-green pills, amber Avro ember, dew-leaf dividers, pilltab indicators, and crimson-berry exit cue. A walk through the forest at golden hour.'
+        Base = '#1E2318'; OuterBorder = '#324028'; TopHighlight = '#273020'; TopGlow = '#5A7245'; TopBottomShadow = ''
+        Divider = '#2F3D22'; DividerStyle = 'leaf'; DividerAccent = '#7AAD5A'
+        PillRadius = 7.0; PillBottomShadow = ''
+        Fg = '#C9D8AA'; AvroFg = '#E0A852'; ExitFg = '#D47A5A'
+        EngNormalBg = '#273020'; EngBorder = '#405530'; EngHighlight = '#324028'
+        ModeAccent = 'pilltab'; EngAccentHex = '#7AAD5A'; BanAccentHex = '#5ABBA0'
+        BanNormalBg = '#1C2E2A'; BanBorder = '#2F5048'; BanHighlight = '#274540'; BanFg = '#5ABBA0'
+        BanOverBg = '#3D8C72'; BanOverFg = '#1E2318'
+        BanDownBg = '#2D6655'; BanDownFg = '#C9D8AA'
+        LayoutBarBg = '#253021'; LayoutBarBorder = '#3D5230'
+        OverBg = '#5F8C3A'; OverFg = '#1E2318'
+        DownBg = '#3D5F27'; DownFg = '#C9D8AA'
+        ExitOverBg = '#C0523A'; ExitOverFg = '#F5EDD8'
+        ExitDownBg = '#8C3A26'; ExitDownFg = '#F5EDD8'
     }
 )
 

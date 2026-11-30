@@ -84,6 +84,12 @@ Botanical oat-paper light toolbar (`#F3F5EE`) featuring organic `8px` pills, alt
 
 - **Download:** [Matcha Cream.avroskin](<./Matcha Cream.avroskin>)
 
+### Forest Dusk (`v1.0`)
+
+Deep woodland evening toolbar (`#1E2318`) — rich bark-brown base, `7px` moss-green pills, alternating leaf-dot dividers (`#7AAD5A`), an amber ember Avro mark (`#E0A852`), dew-teal Bangla badge (`#5ABBA0`), soft pilltab mode indicators, and a crimson-berry exit cue (`#C0523A`). A golden-hour walk through the forest.
+
+- **Download:** [Forest Dusk.avroskin](<./Forest Dusk.avroskin>)
+
 ---
 
 ## Keyboard Layouts
